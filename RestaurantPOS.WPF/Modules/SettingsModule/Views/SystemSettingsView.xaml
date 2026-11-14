@@ -1,0 +1,64 @@
+<UserControl x:Class="RestaurantPOS.WPF.Modules.SettingsModule.Views.SystemSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:RestaurantPOS.WPF.Modules.SettingsModule.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:SystemSettingsViewModel}"
+             d:DesignHeight="700" d:DesignWidth="1000">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel x:Name="SectionsPanel" MaxWidth="880" HorizontalAlignment="Left">
+            <TextBlock Style="{StaticResource PosTextTitle}" Text="시스템 설정" />
+            <TextBlock Margin="0,4,0,20" Style="{StaticResource PosTextMuted}" Text="이 PC에만 적용되는 화면과 앱 설정입니다." />
+
+            <!-- Theme -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton Style="{StaticResource PosToggleChip}" GroupName="Theme" IsChecked="{Binding IsLightTheme, Mode=OneWay}"
+                                     Command="{Binding SelectThemeCommand}" CommandParameter="Light" AutomationProperties.Name="라이트">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="WeatherSunny24" FontSize="18" />
+                                <TextBlock Margin="6,0,0,0" Text="라이트" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource PosToggleChip}" GroupName="Theme" IsChecked="{Binding IsDarkTheme, Mode=OneWay}"
+                                     Command="{Binding SelectThemeCommand}" CommandParameter="Dark" AutomationProperties.Name="다크">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="WeatherMoon24" FontSize="18" />
+                                <TextBlock Margin="6,0,0,0" Text="다크" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="화면 테마" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" Text="조명이 어두운 매장에서는 다크 테마가 눈부심을 줄여 줍니다. 다음 실행에도 유지됩니다." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- About -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="앱 정보" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="32" />
+                        </Grid.RowDefinitions>
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="버전" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding AppVersion}" />
+                        <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="런타임" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding RuntimeVersion}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

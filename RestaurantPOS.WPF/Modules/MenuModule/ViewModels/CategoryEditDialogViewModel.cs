@@ -1,16 +1,24 @@
-using Prism.Commands;
 using RestaurantPOS.Core.DTOs;
-using System.Windows.Input;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
 {
-    public class CategoryEditDialogViewModel : Prism.Mvvm.BindableBase
+    /// <summary>Add/edit category form shown in the in-app dialog layer. Closes with a CategoryDto or null.</summary>
+    public class CategoryEditDialogViewModel : BindableBase, IDialogContent
     {
         private int _categoryId;
         private string _categoryName = string.Empty;
         private int _displayOrder;
         private bool _isActive = true;
         private bool _isEditMode;
+
+        public CategoryEditDialogViewModel()
+        {
+            SaveCommand = new DelegateCommand(Save, CanSave).ObservesProperty(() => CategoryName);
+            CancelCommand = new DelegateCommand(() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(null)));
+        }
+
+        public event EventHandler<DialogCloseRequestedEventArgs>? CloseRequested;
 
         public string CategoryName
         {
@@ -21,7 +29,18 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
         public int DisplayOrder
         {
             get => _displayOrder;
-            set => SetProperty(ref _displayOrder, value);
+            set
+            {
+                SetProperty(ref _displayOrder, value);
+                RaisePropertyChanged(nameof(DisplayOrderInput));
+            }
+        }
+
+        /// <summary>NumberBox works with double?; keeps DisplayOrder as a whole number.</summary>
+        public double? DisplayOrderInput
+        {
+            get => DisplayOrder;
+            set => DisplayOrder = (int)Math.Max(0, Math.Round(value ?? 0));
         }
 
         public bool IsActive
@@ -33,23 +52,17 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
         public bool IsEditMode
         {
             get => _isEditMode;
-            private set => SetProperty(ref _isEditMode, value);
+            private set
+            {
+                SetProperty(ref _isEditMode, value);
+                RaisePropertyChanged(nameof(Title));
+            }
         }
 
-        public string Title => IsEditMode ? "Edit Category" : "Add Category";
+        public string Title => IsEditMode ? "카테고리 수정" : "카테고리 추가";
 
-        public ICommand SaveCommand { get; }
-        public ICommand CancelCommand { get; }
-
-        // Dialog result properties
-        public bool DialogResult { get; private set; }
-
-        public CategoryEditDialogViewModel()
-        {
-            SaveCommand = new DelegateCommand(Save, CanSave)
-                .ObservesProperty(() => CategoryName);
-            CancelCommand = new DelegateCommand(Cancel);
-        }
+        public DelegateCommand SaveCommand { get; }
+        public DelegateCommand CancelCommand { get; }
 
         public void SetCategory(CategoryDto category)
         {
@@ -60,30 +73,16 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
             IsEditMode = true;
         }
 
-        public CategoryDto GetCategory()
+        public CategoryDto GetCategory() => new()
         {
-            return new CategoryDto
-            {
-                CategoryId = _categoryId,
-                CategoryName = CategoryName,
-                DisplayOrder = DisplayOrder,
-                IsActive = IsActive
-            };
-        }
+            CategoryId = _categoryId,
+            CategoryName = CategoryName.Trim(),
+            DisplayOrder = DisplayOrder,
+            IsActive = IsActive
+        };
 
-        private bool CanSave()
-        {
-            return !string.IsNullOrWhiteSpace(CategoryName);
-        }
+        private bool CanSave() => !string.IsNullOrWhiteSpace(CategoryName);
 
-        private void Save()
-        {
-            DialogResult = true;
-        }
-
-        private void Cancel()
-        {
-            DialogResult = false;
-        }
+        private void Save() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(GetCategory()));
     }
 }

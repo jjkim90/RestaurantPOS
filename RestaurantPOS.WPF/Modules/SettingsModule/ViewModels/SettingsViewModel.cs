@@ -71,7 +71,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
         private void NavigateToSystemSettings()
         {
             UpdateSelectedMenu("SystemSettings");
-            // TODO: [Future Feature] 시스템 설정 화면 구현 예정 - v2.0
+            _regionManager.RequestNavigate("SettingsContentRegion", "SystemSettingsView");
         }
 
         private void UpdateSelectedMenu(string menuName)

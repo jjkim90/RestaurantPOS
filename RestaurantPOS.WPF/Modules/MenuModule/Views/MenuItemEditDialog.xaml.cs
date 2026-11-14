@@ -1,41 +1,14 @@
-using DevExpress.Xpf.Core;
-using RestaurantPOS.WPF.Modules.MenuModule.ViewModels;
-using System.Windows;
+using System.Windows.Controls;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.Views
 {
-    /// <summary>
-    /// Interaction logic for MenuItemEditDialog.xaml
-    /// </summary>
-    public partial class MenuItemEditDialog : ThemedWindow
+    /// <summary>Menu item form content for the in-app dialog layer.</summary>
+    public partial class MenuItemEditDialog : UserControl
     {
         public MenuItemEditDialog()
         {
             InitializeComponent();
-        }
-
-        private void SaveButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is MenuItemEditDialogViewModel viewModel)
-            {
-                // Command가 실행되어 DialogResult가 설정되었는지 확인
-                if (viewModel.SaveCommand.CanExecute(null))
-                {
-                    viewModel.SaveCommand.Execute(null);
-                }
-                
-                if (viewModel.DialogResult)
-                {
-                    DialogResult = true;
-                    Close();
-                }
-            }
-        }
-
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            DialogResult = false;
-            Close();
+            Loaded += (_, _) => NameBox.Focus();
         }
     }
 }

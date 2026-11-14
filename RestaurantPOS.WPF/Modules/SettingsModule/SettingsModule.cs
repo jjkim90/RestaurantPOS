@@ -23,6 +23,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule
         {
             containerRegistry.RegisterForNavigation<SettingsView, SettingsViewModel>();
             containerRegistry.RegisterForNavigation<TableSettingsView, TableSettingsViewModel>();
+            containerRegistry.RegisterForNavigation<SystemSettingsView, SystemSettingsViewModel>();
         }
     }
 }

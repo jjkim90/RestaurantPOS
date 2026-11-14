@@ -198,9 +198,10 @@ namespace RestaurantPOS.Services.Services
         {
             try
             {
+                // 관리 화면은 품절 메뉴도 보여야 다시 판매로 돌릴 수 있다. 삭제된 메뉴는 전역 쿼리 필터가 제외한다.
                 var menuItems = await _unitOfWork.MenuItemRepository.Query()
                     .Include(m => m.Category)
-                    .Where(m => m.CategoryId == categoryId && m.IsAvailable)
+                    .Where(m => m.CategoryId == categoryId)
                     .OrderBy(m => m.ItemName)
                     .ToListAsync();
 

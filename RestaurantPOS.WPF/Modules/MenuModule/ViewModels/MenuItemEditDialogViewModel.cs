@@ -1,27 +1,35 @@
-using Prism.Commands;
-using Prism.Ioc;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows.Input;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
 {
-    public class MenuItemEditDialogViewModel : Prism.Mvvm.BindableBase
+    /// <summary>Add/edit menu item form shown in the in-app dialog layer. Closes with a MenuItemDto or null.</summary>
+    public class MenuItemEditDialogViewModel : BindableBase, IDialogContent
     {
         private readonly IMenuManagementService _menuManagementService;
-        
         private int _menuItemId;
         private int _categoryId;
         private string _itemName = string.Empty;
-        private decimal _price = 1000; // 기본값을 1000원으로 설정
+        private decimal _price = 1000;
         private string? _description;
         private bool _isAvailable = true;
         private bool _isEditMode;
 
-        public ObservableCollection<CategoryDto> Categories { get; }
+        public MenuItemEditDialogViewModel(IMenuManagementService menuManagementService)
+        {
+            _menuManagementService = menuManagementService;
+            SaveCommand = new DelegateCommand(Save, CanSave)
+                .ObservesProperty(() => ItemName)
+                .ObservesProperty(() => Price)
+                .ObservesProperty(() => CategoryId);
+            CancelCommand = new DelegateCommand(() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(null)));
+        }
+
+        public event EventHandler<DialogCloseRequestedEventArgs>? CloseRequested;
+
+        public ObservableCollection<CategoryDto> Categories { get; } = new();
 
         public int CategoryId
         {
@@ -38,7 +46,18 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
         public decimal Price
         {
             get => _price;
-            set => SetProperty(ref _price, value);
+            set
+            {
+                SetProperty(ref _price, value);
+                RaisePropertyChanged(nameof(PriceInput));
+            }
+        }
+
+        /// <summary>NumberBox works with double?; prices are whole won.</summary>
+        public double? PriceInput
+        {
+            get => (double)Price;
+            set => Price = (decimal)Math.Max(0, Math.Round(value ?? 0));
         }
 
         public string? Description
@@ -56,30 +75,17 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
         public bool IsEditMode
         {
             get => _isEditMode;
-            private set => SetProperty(ref _isEditMode, value);
+            private set
+            {
+                SetProperty(ref _isEditMode, value);
+                RaisePropertyChanged(nameof(Title));
+            }
         }
 
-        public string Title => IsEditMode ? "Edit Menu Item" : "Add Menu Item";
+        public string Title => IsEditMode ? "메뉴 수정" : "메뉴 추가";
 
-        public ICommand SaveCommand { get; }
-        public ICommand CancelCommand { get; }
-
-        // Dialog result properties
-        public bool DialogResult { get; private set; }
-
-        public MenuItemEditDialogViewModel()
-        {
-            var containerProvider = Prism.Ioc.ContainerLocator.Container;
-            _menuManagementService = containerProvider.Resolve<IMenuManagementService>();
-            
-            Categories = new ObservableCollection<CategoryDto>();
-            
-            SaveCommand = new DelegateCommand(Save, CanSave)
-                .ObservesProperty(() => ItemName)
-                .ObservesProperty(() => Price)
-                .ObservesProperty(() => CategoryId);
-            CancelCommand = new DelegateCommand(Cancel);
-        }
+        public DelegateCommand SaveCommand { get; }
+        public DelegateCommand CancelCommand { get; }
 
         public void SetMenuItem(MenuItemDto menuItem)
         {
@@ -92,18 +98,15 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
             IsEditMode = true;
         }
 
-        public MenuItemDto GetMenuItem()
+        public MenuItemDto GetMenuItem() => new()
         {
-            return new MenuItemDto
-            {
-                MenuItemId = _menuItemId,
-                CategoryId = CategoryId,
-                ItemName = ItemName,
-                Price = Price,
-                Description = Description,
-                IsAvailable = IsAvailable
-            };
-        }
+            MenuItemId = _menuItemId,
+            CategoryId = CategoryId,
+            ItemName = ItemName.Trim(),
+            Price = Price,
+            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+            IsAvailable = IsAvailable
+        };
 
         public async Task LoadCategoriesAsync()
         {
@@ -114,26 +117,14 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
                 Categories.Add(category);
             }
 
-            // If no category is selected and we have categories, select the first one
             if (CategoryId == 0 && Categories.Any())
             {
                 CategoryId = Categories.First().CategoryId;
             }
         }
 
-        private bool CanSave()
-        {
-            return !string.IsNullOrWhiteSpace(ItemName) && Price >= 0 && CategoryId > 0;
-        }
+        private bool CanSave() => !string.IsNullOrWhiteSpace(ItemName) && Price >= 0 && CategoryId > 0;
 
-        private void Save()
-        {
-            DialogResult = true;
-        }
-
-        private void Cancel()
-        {
-            DialogResult = false;
-        }
+        private void Save() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(GetMenuItem()));
     }
 }

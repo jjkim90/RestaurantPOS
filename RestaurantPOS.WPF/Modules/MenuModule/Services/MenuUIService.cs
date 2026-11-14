@@ -1,39 +1,39 @@
-using DevExpress.Xpf.Core;
 using RestaurantPOS.Core.DTOs;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.MenuModule.ViewModels;
 using RestaurantPOS.WPF.Modules.MenuModule.Views;
-using System.Threading.Tasks;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.Services
 {
+    /// <summary>Menu editing dialogs on the in-app dialog layer.</summary>
     public class MenuUIService : IMenuUIService
     {
-        public Task<CategoryDto?> ShowCategoryEditDialogAsync(CategoryDto? category = null)
+        private readonly IAppDialogService _dialogService;
+        private readonly IContainerProvider _containerProvider;
+
+        public MenuUIService(IAppDialogService dialogService, IContainerProvider containerProvider)
+        {
+            _dialogService = dialogService;
+            _containerProvider = containerProvider;
+        }
+
+        public async Task<CategoryDto?> ShowCategoryEditDialogAsync(CategoryDto? category = null)
         {
             var viewModel = new CategoryEditDialogViewModel();
-            
             if (category != null)
             {
                 viewModel.SetCategory(category);
             }
 
-            var dialog = new CategoryEditDialog { DataContext = viewModel };
-
-            var result = dialog.ShowDialog();
-            
-            return Task.FromResult(result == true ? viewModel.GetCategory() : null);
+            return await _dialogService.ShowAsync(new CategoryEditDialog { DataContext = viewModel }) as CategoryDto;
         }
 
         public async Task<MenuItemDto?> ShowMenuItemEditDialogAsync(MenuItemDto? menuItem = null, int? defaultCategoryId = null)
         {
-            var viewModel = new MenuItemEditDialogViewModel();
-            
-            // 먼저 카테고리를 로드
+            var viewModel = _containerProvider.Resolve<MenuItemEditDialogViewModel>();
             await viewModel.LoadCategoriesAsync();
-            
             if (menuItem != null)
             {
-                // SetMenuItemAsync에서 카테고리 로드 제거
                 viewModel.SetMenuItem(menuItem);
             }
             else if (defaultCategoryId.HasValue)
@@ -41,23 +41,17 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.Services
                 viewModel.CategoryId = defaultCategoryId.Value;
             }
 
-            var dialog = new MenuItemEditDialog { DataContext = viewModel };
-
-            var result = dialog.ShowDialog();
-            
-            return result == true ? viewModel.GetMenuItem() : null;
+            return await _dialogService.ShowAsync(new MenuItemEditDialog { DataContext = viewModel }) as MenuItemDto;
         }
 
-        public async Task<bool> ShowDeleteConfirmationAsync(string itemName, string itemType = "item")
+        public Task<bool> ShowDeleteConfirmationAsync(string itemName, string itemType = "항목")
         {
-            var message = $"Are you sure you want to delete the {itemType} '{itemName}'?";
-            var title = $"Delete {itemType}";
-            
-            var result = DXMessageBox.Show(message, title, 
-                System.Windows.MessageBoxButton.YesNo, 
-                System.Windows.MessageBoxImage.Warning);
-            
-            return await Task.FromResult(result == System.Windows.MessageBoxResult.Yes);
+            return _dialogService.ConfirmAsync(
+                $"{itemType}을(를) 삭제할까요?",
+                $"'{itemName}' {itemType}을(를) 삭제합니다. 이미 결제된 주문 기록에는 영향을 주지 않습니다.",
+                "삭제",
+                "취소",
+                destructive: true);
         }
     }
 }

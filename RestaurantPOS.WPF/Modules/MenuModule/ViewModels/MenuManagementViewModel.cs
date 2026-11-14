@@ -1,36 +1,49 @@
-using DevExpress.Xpf.Core;
-using Prism.Commands;
-using Prism.Mvvm;
-using Prism.Regions;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.MenuModule.Services;
 using Serilog;
-using System;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Input;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
 {
-    public class MenuManagementViewModel : Prism.Mvvm.BindableBase, INavigationAware
+    /// <summary>Category and menu maintenance, including a one-tap sold-out toggle.</summary>
+    public class MenuManagementViewModel : BindableBase, INavigationAware
     {
         private readonly IMenuManagementService _menuManagementService;
         private readonly IMenuUIService _menuUIService;
+        private readonly IAppDialogService _dialogService;
+        private readonly IToastService _toastService;
         private readonly ILogger _logger;
 
-        #region Properties
+        private CategoryDto? _selectedCategory;
+        private bool _isLoading;
 
-        private ObservableCollection<CategoryDto> _categories;
-        public ObservableCollection<CategoryDto> Categories
+        public MenuManagementViewModel(
+            IMenuManagementService menuManagementService,
+            IMenuUIService menuUIService,
+            IAppDialogService dialogService,
+            IToastService toastService,
+            ILogger logger)
         {
-            get => _categories;
-            set => SetProperty(ref _categories, value);
+            _menuManagementService = menuManagementService;
+            _menuUIService = menuUIService;
+            _dialogService = dialogService;
+            _toastService = toastService;
+            _logger = logger;
+
+            AddCategoryCommand = new DelegateCommand(async () => await AddCategoryAsync());
+            EditCategoryCommand = new DelegateCommand<CategoryDto>(async c => await EditCategoryAsync(c));
+            DeleteCategoryCommand = new DelegateCommand<CategoryDto>(async c => await DeleteCategoryAsync(c));
+            AddMenuItemCommand = new DelegateCommand(async () => await AddMenuItemAsync()).ObservesCanExecute(() => CanAddMenuItem);
+            EditMenuItemCommand = new DelegateCommand<MenuItemDto>(async m => await EditMenuItemAsync(m));
+            DeleteMenuItemCommand = new DelegateCommand<MenuItemDto>(async m => await DeleteMenuItemAsync(m));
+            ToggleAvailabilityCommand = new DelegateCommand<MenuItemDto>(async m => await ToggleAvailabilityAsync(m));
         }
 
-        private CategoryDto? _selectedCategory;
+        public ObservableCollection<CategoryDto> Categories { get; } = new();
+        public ObservableCollection<MenuItemDto> MenuItems { get; } = new();
+
         public CategoryDto? SelectedCategory
         {
             get => _selectedCategory;
@@ -38,120 +51,83 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
             {
                 if (SetProperty(ref _selectedCategory, value))
                 {
-                    LoadMenuItemsCommand.Execute(null);
-                    RaisePropertyChanged(nameof(CanEditCategory));
-                    RaisePropertyChanged(nameof(CanDeleteCategory));
                     RaisePropertyChanged(nameof(CanAddMenuItem));
+                    RaisePropertyChanged(nameof(SelectedCategoryName));
+                    _ = LoadMenuItemsAsync();
                 }
             }
         }
 
-        private ObservableCollection<MenuItemDto> _menuItems;
-        public ObservableCollection<MenuItemDto> MenuItems
-        {
-            get => _menuItems;
-            set => SetProperty(ref _menuItems, value);
-        }
+        public string SelectedCategoryName => SelectedCategory?.CategoryName ?? string.Empty;
+        public bool CanAddMenuItem => SelectedCategory != null;
+        public bool HasNoCategories => !IsLoading && Categories.Count == 0;
+        public bool HasNoMenuItems => SelectedCategory != null && MenuItems.Count == 0;
 
-        private MenuItemDto? _selectedMenuItem;
-        public MenuItemDto? SelectedMenuItem
-        {
-            get => _selectedMenuItem;
-            set
-            {
-                SetProperty(ref _selectedMenuItem, value);
-                RaisePropertyChanged(nameof(CanEditMenuItem));
-                RaisePropertyChanged(nameof(CanDeleteMenuItem));
-            }
-        }
-
-        private bool _isLoading;
         public bool IsLoading
         {
             get => _isLoading;
-            set => SetProperty(ref _isLoading, value);
+            set
+            {
+                SetProperty(ref _isLoading, value);
+                RaisePropertyChanged(nameof(HasNoCategories));
+            }
         }
 
-        public bool CanEditCategory => SelectedCategory != null;
-        public bool CanDeleteCategory => SelectedCategory != null;
-        public bool CanAddMenuItem => SelectedCategory != null;
-        public bool CanEditMenuItem => SelectedMenuItem != null;
-        public bool CanDeleteMenuItem => SelectedMenuItem != null;
+        public DelegateCommand AddCategoryCommand { get; }
+        public DelegateCommand<CategoryDto> EditCategoryCommand { get; }
+        public DelegateCommand<CategoryDto> DeleteCategoryCommand { get; }
+        public DelegateCommand AddMenuItemCommand { get; }
+        public DelegateCommand<MenuItemDto> EditMenuItemCommand { get; }
+        public DelegateCommand<MenuItemDto> DeleteMenuItemCommand { get; }
+        public DelegateCommand<MenuItemDto> ToggleAvailabilityCommand { get; }
 
-        #endregion
-
-        #region Commands
-
-        public ICommand LoadCategoriesCommand { get; }
-        public ICommand LoadMenuItemsCommand { get; }
-        public ICommand AddCategoryCommand { get; }
-        public ICommand EditCategoryCommand { get; }
-        public ICommand DeleteCategoryCommand { get; }
-        public ICommand AddMenuItemCommand { get; }
-        public ICommand EditMenuItemCommand { get; }
-        public ICommand DeleteMenuItemCommand { get; }
-
-        #endregion
-
-        public MenuManagementViewModel(
-            IMenuManagementService menuManagementService,
-            IMenuUIService menuUIService,
-            ILogger logger)
+        /// <summary>Reloads categories (menu counts change with every edit) and keeps the selection.</summary>
+        private async Task LoadCategoriesAsync(int? selectCategoryId = null)
         {
-            _menuManagementService = menuManagementService;
-            _menuUIService = menuUIService;
-            _logger = logger;
-
-            Categories = new ObservableCollection<CategoryDto>();
-            MenuItems = new ObservableCollection<MenuItemDto>();
-
-            // Initialize Commands
-            LoadCategoriesCommand = new Prism.Commands.DelegateCommand(async () => await LoadCategoriesAsync());
-            LoadMenuItemsCommand = new Prism.Commands.DelegateCommand(async () => await LoadMenuItemsAsync());
-            AddCategoryCommand = new Prism.Commands.DelegateCommand(async () => await AddCategoryAsync());
-            EditCategoryCommand = new Prism.Commands.DelegateCommand(async () => await EditCategoryAsync()).ObservesCanExecute(() => CanEditCategory);
-            DeleteCategoryCommand = new Prism.Commands.DelegateCommand(async () => await DeleteCategoryAsync()).ObservesCanExecute(() => CanDeleteCategory);
-            AddMenuItemCommand = new Prism.Commands.DelegateCommand(async () => await AddMenuItemAsync()).ObservesCanExecute(() => CanAddMenuItem);
-            EditMenuItemCommand = new Prism.Commands.DelegateCommand(async () => await EditMenuItemAsync()).ObservesCanExecute(() => CanEditMenuItem);
-            DeleteMenuItemCommand = new Prism.Commands.DelegateCommand(async () => await DeleteMenuItemAsync()).ObservesCanExecute(() => CanDeleteMenuItem);
-        }
-
-        #region Methods
-
-        private async Task LoadCategoriesAsync()
-        {
+            var keepId = selectCategoryId ?? SelectedCategory?.CategoryId;
             try
             {
                 IsLoading = true;
                 var categories = await _menuManagementService.GetAllCategoriesAsync();
                 Categories.Clear();
-                foreach (var category in categories)
+                foreach (var category in categories.OrderBy(c => c.DisplayOrder))
                 {
                     Categories.Add(category);
+                }
+
+                var target = Categories.FirstOrDefault(c => c.CategoryId == keepId) ?? Categories.FirstOrDefault();
+                if (ReferenceEquals(target, _selectedCategory))
+                {
+                    await LoadMenuItemsAsync();
+                }
+                else
+                {
+                    SelectedCategory = target;
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Error loading categories");
-                DXMessageBox.Show($"Failed to load categories: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                _logger.Error(ex, "카테고리 로드 실패");
+                _toastService.Show("카테고리를 불러오지 못했습니다.", ToastKind.Error);
             }
             finally
             {
                 IsLoading = false;
+                RaisePropertyChanged(nameof(HasNoCategories));
             }
         }
 
         private async Task LoadMenuItemsAsync()
         {
+            MenuItems.Clear();
             if (SelectedCategory == null)
             {
-                MenuItems.Clear();
+                RaisePropertyChanged(nameof(HasNoMenuItems));
                 return;
             }
 
             try
             {
-                IsLoading = true;
                 var menuItems = await _menuManagementService.GetMenuItemsByCategoryAsync(SelectedCategory.CategoryId);
                 MenuItems.Clear();
                 foreach (var menuItem in menuItems)
@@ -161,173 +137,183 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Error loading menu items for category: {CategoryName}", SelectedCategory.CategoryName);
-                DXMessageBox.Show($"Failed to load menu items: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                _logger.Error(ex, "메뉴 로드 실패 - Category: {CategoryName}", SelectedCategory?.CategoryName);
+                _toastService.Show("메뉴를 불러오지 못했습니다.", ToastKind.Error);
             }
             finally
             {
-                IsLoading = false;
+                RaisePropertyChanged(nameof(HasNoMenuItems));
             }
         }
 
         private async Task AddCategoryAsync()
         {
-            try
+            var newCategory = await _menuUIService.ShowCategoryEditDialogAsync();
+            if (newCategory == null)
             {
-                var newCategory = await _menuUIService.ShowCategoryEditDialogAsync();
-                if (newCategory != null)
-                {
-                    var createdCategory = await _menuManagementService.CreateCategoryAsync(newCategory);
-                    Categories.Add(createdCategory);
-                    SelectedCategory = createdCategory;
-                }
+                return;
             }
-            catch (Exception ex)
+
+            await RunAsync("카테고리를 추가하지 못했습니다", async () =>
             {
-                _logger.Error(ex, "Error adding category");
-                DXMessageBox.Show($"Failed to add category: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                var created = await _menuManagementService.CreateCategoryAsync(newCategory);
+                await LoadCategoriesAsync(created.CategoryId);
+                _toastService.Show($"'{created.CategoryName}' 카테고리를 추가했습니다.");
+            });
         }
 
-        private async Task EditCategoryAsync()
+        private async Task EditCategoryAsync(CategoryDto? category)
         {
-            if (SelectedCategory == null) return;
+            if (category == null)
+            {
+                return;
+            }
 
-            try
+            var edited = await _menuUIService.ShowCategoryEditDialogAsync(category);
+            if (edited == null)
             {
-                var editedCategory = await _menuUIService.ShowCategoryEditDialogAsync(SelectedCategory);
-                if (editedCategory != null)
-                {
-                    var updatedCategory = await _menuManagementService.UpdateCategoryAsync(editedCategory);
-                    var index = Categories.IndexOf(SelectedCategory);
-                    Categories[index] = updatedCategory;
-                    SelectedCategory = updatedCategory;
-                }
+                return;
             }
-            catch (Exception ex)
+
+            await RunAsync("카테고리를 수정하지 못했습니다", async () =>
             {
-                _logger.Error(ex, "Error editing category");
-                DXMessageBox.Show($"Failed to edit category: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                var updated = await _menuManagementService.UpdateCategoryAsync(edited);
+                await LoadCategoriesAsync(updated.CategoryId);
+                _toastService.Show("카테고리를 수정했습니다.");
+            });
         }
 
-        private async Task DeleteCategoryAsync()
+        private async Task DeleteCategoryAsync(CategoryDto? category)
         {
-            if (SelectedCategory == null) return;
+            if (category == null)
+            {
+                return;
+            }
 
-            try
+            if (category.MenuItemCount > 0)
             {
-                var confirmed = await _menuUIService.ShowDeleteConfirmationAsync(SelectedCategory.CategoryName, "category");
-                if (confirmed)
-                {
-                    await _menuManagementService.DeleteCategoryAsync(SelectedCategory.CategoryId);
-                    Categories.Remove(SelectedCategory);
-                    SelectedCategory = null;
-                }
+                await _dialogService.AlertAsync(
+                    "메뉴가 있는 카테고리입니다",
+                    $"'{category.CategoryName}'에 메뉴 {category.MenuItemCount}개가 있습니다. 메뉴를 먼저 옮기거나 삭제한 뒤 카테고리를 삭제하세요.",
+                    DialogTone.Warning);
+                return;
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("menu items"))
+
+            if (!await _menuUIService.ShowDeleteConfirmationAsync(category.CategoryName, "카테고리"))
             {
-                DXMessageBox.Show("Cannot delete category with menu items. Please delete all menu items first.", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
-            catch (Exception ex)
+
+            await RunAsync("카테고리를 삭제하지 못했습니다", async () =>
             {
-                _logger.Error(ex, "Error deleting category");
-                DXMessageBox.Show($"Failed to delete category: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                await _menuManagementService.DeleteCategoryAsync(category.CategoryId);
+                await LoadCategoriesAsync(SelectedCategory?.CategoryId == category.CategoryId ? null : SelectedCategory?.CategoryId);
+                _toastService.Show($"'{category.CategoryName}' 카테고리를 삭제했습니다.");
+            });
         }
 
         private async Task AddMenuItemAsync()
         {
-            if (SelectedCategory == null) return;
+            if (SelectedCategory == null)
+            {
+                return;
+            }
 
+            var newMenuItem = await _menuUIService.ShowMenuItemEditDialogAsync(defaultCategoryId: SelectedCategory.CategoryId);
+            if (newMenuItem == null)
+            {
+                return;
+            }
+
+            await RunAsync("메뉴를 추가하지 못했습니다", async () =>
+            {
+                var created = await _menuManagementService.CreateMenuItemAsync(newMenuItem);
+                await LoadCategoriesAsync(created.CategoryId);
+                _toastService.Show($"'{created.ItemName}' 메뉴를 추가했습니다.");
+            });
+        }
+
+        private async Task EditMenuItemAsync(MenuItemDto? menuItem)
+        {
+            if (menuItem == null)
+            {
+                return;
+            }
+
+            var edited = await _menuUIService.ShowMenuItemEditDialogAsync(menuItem);
+            if (edited == null)
+            {
+                return;
+            }
+
+            await RunAsync("메뉴를 수정하지 못했습니다", async () =>
+            {
+                var updated = await _menuManagementService.UpdateMenuItemAsync(edited);
+                await LoadCategoriesAsync(updated.CategoryId);
+                _toastService.Show("메뉴를 수정했습니다.");
+            });
+        }
+
+        private async Task DeleteMenuItemAsync(MenuItemDto? menuItem)
+        {
+            if (menuItem == null || !await _menuUIService.ShowDeleteConfirmationAsync(menuItem.ItemName, "메뉴"))
+            {
+                return;
+            }
+
+            await RunAsync("메뉴를 삭제하지 못했습니다", async () =>
+            {
+                await _menuManagementService.DeleteMenuItemAsync(menuItem.MenuItemId);
+                await LoadCategoriesAsync(menuItem.CategoryId);
+                _toastService.Show($"'{menuItem.ItemName}' 메뉴를 삭제했습니다.");
+            });
+        }
+
+        /// <summary>Marks a menu as sold out (or back on sale) without opening the edit form.</summary>
+        private async Task ToggleAvailabilityAsync(MenuItemDto? menuItem)
+        {
+            if (menuItem == null)
+            {
+                return;
+            }
+
+            await RunAsync("판매 상태를 바꾸지 못했습니다", async () =>
+            {
+                var toggled = new MenuItemDto
+                {
+                    MenuItemId = menuItem.MenuItemId,
+                    CategoryId = menuItem.CategoryId,
+                    ItemName = menuItem.ItemName,
+                    Price = menuItem.Price,
+                    Description = menuItem.Description,
+                    IsAvailable = !menuItem.IsAvailable
+                };
+                await _menuManagementService.UpdateMenuItemAsync(toggled);
+                await LoadMenuItemsAsync();
+                _toastService.Show(toggled.IsAvailable ? $"'{menuItem.ItemName}' 판매를 다시 시작했습니다." : $"'{menuItem.ItemName}'을(를) 품절로 표시했습니다.",
+                    toggled.IsAvailable ? ToastKind.Success : ToastKind.Warning);
+            });
+        }
+
+        private async Task RunAsync(string failureTitle, Func<Task> action)
+        {
             try
             {
-                var newMenuItem = await _menuUIService.ShowMenuItemEditDialogAsync(defaultCategoryId: SelectedCategory.CategoryId);
-                if (newMenuItem != null)
-                {
-                    var createdMenuItem = await _menuManagementService.CreateMenuItemAsync(newMenuItem);
-                    MenuItems.Add(createdMenuItem);
-                    SelectedMenuItem = createdMenuItem;
-
-                    // Update category menu item count
-                    SelectedCategory.MenuItemCount++;
-                }
+                await action();
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Error adding menu item");
-                DXMessageBox.Show($"Failed to add menu item: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                _logger.Error(ex, failureTitle);
+                await _dialogService.AlertAsync(failureTitle, ex.Message, DialogTone.Danger);
             }
         }
 
-        private async Task EditMenuItemAsync()
-        {
-            if (SelectedMenuItem == null) return;
+        public void OnNavigatedTo(NavigationContext navigationContext) => _ = LoadCategoriesAsync();
 
-            try
-            {
-                var editedMenuItem = await _menuUIService.ShowMenuItemEditDialogAsync(SelectedMenuItem);
-                if (editedMenuItem != null)
-                {
-                    var updatedMenuItem = await _menuManagementService.UpdateMenuItemAsync(editedMenuItem);
-                    var index = MenuItems.IndexOf(SelectedMenuItem);
-                    MenuItems[index] = updatedMenuItem;
-                    SelectedMenuItem = updatedMenuItem;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.Error(ex, "Error editing menu item");
-                DXMessageBox.Show($"Failed to edit menu item: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async Task DeleteMenuItemAsync()
-        {
-            if (SelectedMenuItem == null) return;
-
-            try
-            {
-                var confirmed = await _menuUIService.ShowDeleteConfirmationAsync(SelectedMenuItem.ItemName, "menu item");
-                if (confirmed)
-                {
-                    await _menuManagementService.DeleteMenuItemAsync(SelectedMenuItem.MenuItemId);
-                    MenuItems.Remove(SelectedMenuItem);
-                    SelectedMenuItem = null;
-
-                    // Update category menu item count
-                    if (SelectedCategory != null)
-                    {
-                        SelectedCategory.MenuItemCount--;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.Error(ex, "Error deleting menu item");
-                DXMessageBox.Show($"Failed to delete menu item: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        #endregion
-
-        #region INavigationAware
-
-        public void OnNavigatedTo(NavigationContext navigationContext)
-        {
-            LoadCategoriesCommand.Execute(null);
-        }
-
-        public bool IsNavigationTarget(NavigationContext navigationContext)
-        {
-            return true;
-        }
+        public bool IsNavigationTarget(NavigationContext navigationContext) => true;
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
-            // Cleanup if needed
         }
-
-        #endregion
     }
 }

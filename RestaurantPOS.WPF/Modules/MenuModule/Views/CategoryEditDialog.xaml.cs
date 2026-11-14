@@ -1,41 +1,15 @@
-using DevExpress.Xpf.Core;
-using RestaurantPOS.WPF.Modules.MenuModule.ViewModels;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.Views
 {
-    /// <summary>
-    /// Interaction logic for CategoryEditDialog.xaml
-    /// </summary>
-    public partial class CategoryEditDialog : ThemedWindow
+    /// <summary>Category form content for the in-app dialog layer.</summary>
+    public partial class CategoryEditDialog : UserControl
     {
         public CategoryEditDialog()
         {
             InitializeComponent();
-        }
-
-        private void SaveButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is CategoryEditDialogViewModel viewModel)
-            {
-                // Command가 실행되어 DialogResult가 설정되었는지 확인
-                if (viewModel.SaveCommand.CanExecute(null))
-                {
-                    viewModel.SaveCommand.Execute(null);
-                }
-                
-                if (viewModel.DialogResult)
-                {
-                    DialogResult = true;
-                    Close();
-                }
-            }
-        }
-
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            DialogResult = false;
-            Close();
+            Loaded += (_, _) => NameBox.Focus();
         }
     }
 }

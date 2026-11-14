@@ -17,6 +17,7 @@ using RestaurantPOS.Services.Mappings;
 using RestaurantPOS.WPF.Infrastructure;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
+using RestaurantPOS.WPF.Infrastructure.Preferences;
 using RestaurantPOS.WPF.Modules.OrderModule.Services;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
@@ -43,8 +44,8 @@ namespace RestaurantPOS.WPF
             {
                 System.Diagnostics.Debug.WriteLine("CreateShell 시작");
                 
-                // 앱 디자인 토큰 팔레트와 WPF-UI 테마 적용
-                Container.Resolve<IThemeService>().Apply(AppTheme.Light);
+                // 저장된 화면 테마(기본 라이트)로 디자인 토큰 팔레트와 WPF-UI 테마 적용
+                Container.Resolve<IThemeService>().Apply(Container.Resolve<IUserPreferences>().Theme);
                 
                 var mainWindow = Container.Resolve<MainWindow>();
                 System.Diagnostics.Debug.WriteLine($"MainWindow 생성 완료: {mainWindow != null}");
@@ -118,6 +119,7 @@ namespace RestaurantPOS.WPF
 
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
+            containerRegistry.RegisterSingleton<IUserPreferences, UserPreferences>();
             containerRegistry.RegisterSingleton<ShellViewModel>();
             containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
             containerRegistry.RegisterSingleton<IToastService, ToastService>();
