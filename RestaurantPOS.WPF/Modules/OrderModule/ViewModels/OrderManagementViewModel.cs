@@ -255,7 +255,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         /// <summary>
         /// Sends the new items to the kitchen. Returns true when the order was saved.
         /// </summary>
-        private async Task<bool> ConfirmOrderAsync()
+        internal async Task<bool> ConfirmOrderAsync()
         {
             if (!NewOrderItems.Any() || IsBusy)
             {
@@ -455,7 +455,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             try
             {
                 var categories = await _menuCacheService.GetCategoriesAsync();
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+                await OnUiThreadAsync(async () =>
                 {
                     Categories.Clear();
                     foreach (var category in categories)
@@ -485,7 +485,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             try
             {
                 var menuItems = await _menuCacheService.GetMenuItemsByCategoryAsync(categoryId);
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                await OnUiThreadAsync(() =>
                 {
                     MenuItems.Clear();
                     foreach (var item in menuItems)
@@ -522,7 +522,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     _dbSemaphore.Release();
                 }
 
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                await OnUiThreadAsync(() =>
                 {
                     ExistingOrderItems.Clear();
                     NewOrderItems.Clear();
@@ -549,6 +549,30 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             {
                 Log.Error(ex, "기존 주문 로드 실패 - TableId: {TableId}", _currentTableId);
             }
+        }
+
+        /// <summary>UI 스레드에서 실행한다. 이미 UI 스레드이거나 WPF 앱이 없으면(테스트) 바로 실행한다.</summary>
+        private static Task OnUiThreadAsync(Action action)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            return dispatcher.InvokeAsync(action).Task;
+        }
+
+        private static Task OnUiThreadAsync(Func<Task> action)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                return action();
+            }
+
+            return dispatcher.InvokeAsync(action).Task.Unwrap();
         }
 
         private void UpdateTotalAmount()
@@ -579,9 +603,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     ? navigationContext.Parameters.GetValue<int>("spaceId")
                     : 0;
                 TableDisplayName = string.Empty;
-                _ = LoadTableInfoAsync();
+                LoadingTask = LoadTableInfoAsync();
             }
         }
+
+        /// <summary>마지막 화면 진입 때 시작한 불러오기(테스트에서 끝날 때까지 기다릴 때 쓴다).</summary>
+        internal Task? LoadingTask { get; private set; }
 
         public bool IsNavigationTarget(NavigationContext navigationContext) => true;
 

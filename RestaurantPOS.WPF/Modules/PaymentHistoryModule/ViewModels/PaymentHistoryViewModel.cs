@@ -280,7 +280,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             }
         }
 
-        private async Task CancelPaymentAsync(PaymentTransactionDTO? payment)
+        internal async Task CancelPaymentAsync(PaymentTransactionDTO? payment)
         {
             if (payment is not { CanCancel: true })
             {
