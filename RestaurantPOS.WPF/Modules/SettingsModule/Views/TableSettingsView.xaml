@@ -1,219 +1,161 @@
 <UserControl x:Class="RestaurantPOS.WPF.Modules.SettingsModule.Views.TableSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
-             xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-             xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-             xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
-             xmlns:prism="http://prismlibrary.com/"
-             prism:ViewModelLocator.AutoWireViewModel="True"
-             mc:Ignorable="d" 
-             d:DesignHeight="600" d:DesignWidth="800">
-    
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:RestaurantPOS.WPF.Controls"
+             xmlns:enums="clr-namespace:RestaurantPOS.Core.Enums;assembly=RestaurantPOS.Core"
+             xmlns:tvm="clr-namespace:RestaurantPOS.WPF.Modules.TableModule.ViewModels"
+             xmlns:vm="clr-namespace:RestaurantPOS.WPF.Modules.SettingsModule.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:TableSettingsViewModel}"
+             d:DesignHeight="700" d:DesignWidth="1000">
     <UserControl.Resources>
-        <!-- Touch-friendly button style -->
-        <Style x:Key="TouchButtonStyle" TargetType="dx:SimpleButton">
-            <Setter Property="Height" Value="60"/>
-            <Setter Property="Width" Value="180"/>
-            <Setter Property="Margin" Value="10"/>
-            <Setter Property="FontSize" Value="16"/>
+        <Style x:Key="TableStatusChip" TargetType="Border" BasedOn="{StaticResource PosChip}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static enums:TableStatus.Available}">
+                    <Setter Property="Background" Value="{DynamicResource PosSuccessSoftBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource PosSuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static enums:TableStatus.Occupied}">
+                    <Setter Property="Background" Value="{DynamicResource PosPrimarySoftBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource PosPrimaryTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static enums:TableStatus.Reserved}">
+                    <Setter Property="Background" Value="{DynamicResource PosWarningSoftBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource PosWarningBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
-    
-    <Grid Background="White">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        
-        <!-- Header -->
-        <Border Grid.Row="0" Background="#F5F5F5" Padding="20" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
-            <TextBlock Text="테이블/홀 관리" FontSize="24" FontWeight="Bold"/>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Halls -->
+        <Border Style="{StaticResource PosCard}" Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="20,16,16,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PosButtonPrimary}" Padding="14,0" MinWidth="0"
+                            Command="{Binding AddSpaceCommand}" AutomationProperties.Name="홀 추가">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Add20" FontSize="18" />
+                            <TextBlock Margin="6,0,0,0" Text="홀 추가" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextTitle}" Text="홀" />
+                </DockPanel>
+                <Grid Grid.Row="1" Margin="8,0,8,8">
+                    <ListBox Style="{StaticResource PosListBox}" ItemsSource="{Binding Spaces}" SelectedItem="{Binding SelectedSpace}"
+                             AutomationProperties.AutomationId="SpaceList">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type tvm:SpaceViewModel}">
+                                <Grid MinHeight="56">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="{Binding SpaceName}" />
+                                            <Border Margin="8,0,0,0" Style="{StaticResource PosChip}"
+                                                    Visibility="{Binding IsActive, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                                <TextBlock Text="숨김" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Style="{StaticResource PosTextCaption}" Text="{Binding TableCount, StringFormat='테이블 {0}개'}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource PosIconButton}" ToolTip="수정" AutomationProperties.Name="홀 수정"
+                                                Command="{Binding DataContext.EditSpaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <ui:SymbolIcon Symbol="Edit20" FontSize="18" />
+                                        </Button>
+                                        <Button Style="{StaticResource PosIconButton}" ToolTip="삭제" AutomationProperties.Name="홀 삭제"
+                                                Command="{Binding DataContext.DeleteSpaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <ui:SymbolIcon Symbol="Delete20" FontSize="18" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <controls:EmptyState Icon="Building24" Title="홀이 없습니다" Message="홀 추가 버튼으로 매장 공간을 만드세요."
+                                         Visibility="{Binding HasNoSpaces, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </Grid>
+                <TextBlock Grid.Row="2" Margin="20,0,20,16" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                           Text="포장·배달·대기 자리는 시스템이 관리하며 여기에 나오지 않습니다." />
+            </Grid>
         </Border>
-        
-        <!-- Content -->
-        <Grid Grid.Row="1" Margin="20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            
-            <!-- Tab Control -->
-            <dx:DXTabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}">
-                <!-- Spaces Tab -->
-                <dx:DXTabItem Header="홀 관리" Padding="20,15">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        
-                        <!-- Space Management Buttons -->
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,20">
-                            <dx:SimpleButton Content="홀 추가" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding AddSpaceCommand}"
-                                             Glyph="{dx:DXImage Image=Add_32x32.png}"/>
-                            
-                            <dx:SimpleButton Content="홀 수정" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding EditSpaceCommand}"
-                                             CommandParameter="{Binding SelectedSpace}"
-                                             Glyph="{dx:DXImage Image=Edit_32x32.png}"/>
-                            
-                            <dx:SimpleButton Content="홀 삭제" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding DeleteSpaceCommand}"
-                                             CommandParameter="{Binding SelectedSpace}"
-                                             Glyph="{dx:DXImage Image=Delete_32x32.png}"/>
+
+        <!-- Tables of the selected hall -->
+        <Border Grid.Column="2" Style="{StaticResource PosCard}" Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="20,16,16,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PosButtonPrimary}" Padding="14,0" MinWidth="0"
+                            Command="{Binding AddTableCommand}" AutomationProperties.Name="테이블 추가">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Add20" FontSize="18" />
+                            <TextBlock Margin="6,0,0,0" Text="테이블 추가" />
                         </StackPanel>
-                        
-                        <!-- Space Grid -->
-                        <dxg:GridControl Grid.Row="1" 
-                                         ItemsSource="{Binding Spaces}"
-                                         SelectedItem="{Binding SelectedSpace}"
-                                         ShowLoadingPanel="{Binding IsLoading}">
-                            <dxg:GridControl.View>
-                                <dxg:TableView ShowGroupPanel="False"
-                                               AllowEditing="False"
-                                               ShowVerticalLines="False"
-                                               ShowHorizontalLines="True"
-                                               ShowIndicator="False">
-                                    <dxg:TableView.RowStyle>
-                                        <Style TargetType="dxg:RowControl">
-                                            <Setter Property="FontSize" Value="16"/>
-                                            <Setter Property="Height" Value="60"/>
-                                        </Style>
-                                    </dxg:TableView.RowStyle>
-                                </dxg:TableView>
-                            </dxg:GridControl.View>
-                            
-                            <dxg:GridControl.Columns>
-                                <dxg:GridColumn FieldName="SpaceName" Header="홀 이름" Width="200" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="TableCount" Header="테이블 수" Width="120" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="CreatedAt" Header="생성일" Width="200" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.EditSettings>
-                                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd HH:mm" HorizontalContentAlignment="Center"/>
-                                    </dxg:GridColumn.EditSettings>
-                                </dxg:GridColumn>
-                            </dxg:GridControl.Columns>
-                        </dxg:GridControl>
-                    </Grid>
-                </dx:DXTabItem>
-                
-                <!-- Tables Tab -->
-                <dx:DXTabItem Header="테이블 관리" Padding="20,15">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        
-                        <!-- Space Filter -->
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                            <TextBlock Text="홀 선택:" VerticalAlignment="Center" FontSize="16" Margin="0,0,10,0"/>
-                            <dxe:ComboBoxEdit ItemsSource="{Binding SpacesForFilter}"
-                                              SelectedItem="{Binding SelectedSpaceForFilter}"
-                                              DisplayMember="SpaceName"
-                                              Width="200"
-                                              Height="50"
-                                              FontSize="16"/>
-                        </StackPanel>
-                        
-                        <!-- Table Management Buttons -->
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,20">
-                            <dx:SimpleButton Content="테이블 추가" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding AddTableCommand}"
-                                             Glyph="{dx:DXImage Image=Add_32x32.png}"/>
-                            
-                            <dx:SimpleButton Content="테이블 수정" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding EditTableCommand}"
-                                             CommandParameter="{Binding SelectedTable}"
-                                             Glyph="{dx:DXImage Image=Edit_32x32.png}"/>
-                            
-                            <dx:SimpleButton Content="테이블 삭제" 
-                                             Style="{StaticResource TouchButtonStyle}"
-                                             Command="{Binding DeleteTableCommand}"
-                                             CommandParameter="{Binding SelectedTable}"
-                                             Glyph="{dx:DXImage Image=Delete_32x32.png}"/>
-                        </StackPanel>
-                        
-                        <!-- Table Grid -->
-                        <dxg:GridControl Grid.Row="2" 
-                                         ItemsSource="{Binding FilteredTables}"
-                                         SelectedItem="{Binding SelectedTable}"
-                                         ShowLoadingPanel="{Binding IsLoading}">
-                            <dxg:GridControl.View>
-                                <dxg:TableView ShowGroupPanel="False"
-                                               AllowEditing="False"
-                                               ShowVerticalLines="False"
-                                               ShowHorizontalLines="True"
-                                               ShowIndicator="False">
-                                    <dxg:TableView.RowStyle>
-                                        <Style TargetType="dxg:RowControl">
-                                            <Setter Property="FontSize" Value="16"/>
-                                            <Setter Property="Height" Value="60"/>
-                                        </Style>
-                                    </dxg:TableView.RowStyle>
-                                </dxg:TableView>
-                            </dxg:GridControl.View>
-                            
-                            <dxg:GridControl.Columns>
-                                <dxg:GridColumn FieldName="TableNumber" Header="테이블 번호" Width="120" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="TableName" Header="테이블 이름" Width="180" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="SpaceName" Header="홀" Width="150" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="StatusText" Header="상태" Width="120" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Value}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </dxg:GridColumn.CellTemplate>
-                                </dxg:GridColumn>
-                                <dxg:GridColumn FieldName="CreatedAt" Header="생성일" Width="180" HorizontalHeaderContentAlignment="Center">
-                                    <dxg:GridColumn.EditSettings>
-                                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd HH:mm" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
-                                    </dxg:GridColumn.EditSettings>
-                                </dxg:GridColumn>
-                            </dxg:GridControl.Columns>
-                        </dxg:GridControl>
-                    </Grid>
-                </dx:DXTabItem>
-            </dx:DXTabControl>
-        </Grid>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource PosTextTitle}" Text="테이블" />
+                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Bottom" Style="{StaticResource PosTextMuted}" Text="{Binding SelectedSpaceName}" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1" Margin="8,0,8,8">
+                    <ListBox Style="{StaticResource PosListBox}" ItemsSource="{Binding Tables}" AutomationProperties.AutomationId="TableList">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:TableDetailViewModel}">
+                                <Grid MinHeight="56">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextAmount}" Foreground="{DynamicResource PosTextMutedBrush}"
+                                               Text="{Binding TableNumber, StringFormat='#{0}'}" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBodyStrong}" Text="{Binding TableName}" />
+                                    <Border Grid.Column="2" Margin="0,0,12,0" Style="{StaticResource TableStatusChip}">
+                                        <TextBlock Text="{Binding StatusText}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource PosIconButton}" ToolTip="수정" AutomationProperties.Name="테이블 수정"
+                                                Command="{Binding DataContext.EditTableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <ui:SymbolIcon Symbol="Edit20" FontSize="18" />
+                                        </Button>
+                                        <Button Style="{StaticResource PosIconButton}" ToolTip="삭제" AutomationProperties.Name="테이블 삭제"
+                                                Command="{Binding DataContext.DeleteTableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <ui:SymbolIcon Symbol="Delete20" FontSize="18" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <controls:EmptyState Icon="Table24" Title="이 홀에 테이블이 없습니다" Message="테이블 추가 버튼으로 테이블을 등록하세요."
+                                         Visibility="{Binding HasNoTables, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

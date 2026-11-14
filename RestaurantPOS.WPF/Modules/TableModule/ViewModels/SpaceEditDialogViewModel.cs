@@ -1,81 +1,54 @@
-using Prism.Commands;
-using Prism.Mvvm;
-using System;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 
 namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 {
-    public class SpaceEditDialogViewModel : BindableBase
+    /// <summary>Add/edit hall form on the in-app dialog layer. Closes with itself on save, null on cancel.</summary>
+    public class SpaceEditDialogViewModel : BindableBase, IDialogContent
     {
         private string _title = "홀 추가";
-        public string Title
+        private string _spaceName = string.Empty;
+        private bool _isActive = true;
+
+        public SpaceEditDialogViewModel()
         {
-            get { return _title; }
-            set { SetProperty(ref _title, value); }
+            SaveCommand = new DelegateCommand(() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(this)), CanSave);
+            CancelCommand = new DelegateCommand(() => CloseRequested?.Invoke(this, new DialogCloseRequestedEventArgs(null)));
         }
 
-        private string _spaceName = string.Empty;
+        public event EventHandler<DialogCloseRequestedEventArgs>? CloseRequested;
+
+        public string Title
+        {
+            get => _title;
+            set => SetProperty(ref _title, value);
+        }
+
         public string SpaceName
         {
-            get { return _spaceName; }
-            set 
-            { 
+            get => _spaceName;
+            set
+            {
                 SetProperty(ref _spaceName, value);
                 SaveCommand.RaiseCanExecuteChanged();
             }
         }
 
-        private bool _isActive = true;
         public bool IsActive
         {
-            get { return _isActive; }
-            set { SetProperty(ref _isActive, value); }
-        }
-
-        private bool? _dialogResult;
-        public bool? DialogResult
-        {
-            get { return _dialogResult; }
-            set { SetProperty(ref _dialogResult, value); }
+            get => _isActive;
+            set => SetProperty(ref _isActive, value);
         }
 
         public DelegateCommand SaveCommand { get; }
         public DelegateCommand CancelCommand { get; }
 
-        public SpaceEditDialogViewModel()
+        public void Initialize(SpaceViewModel? space = null)
         {
-            SaveCommand = new DelegateCommand(OnSave, CanSave);
-            CancelCommand = new DelegateCommand(OnCancel);
+            Title = space != null ? "홀 수정" : "홀 추가";
+            SpaceName = space?.SpaceName ?? string.Empty;
+            IsActive = space?.IsActive ?? true;
         }
 
-        public void Initialize(SpaceViewModel space = null)
-        {
-            if (space != null)
-            {
-                Title = "홀 수정";
-                SpaceName = space.SpaceName;
-                IsActive = space.IsActive;
-            }
-            else
-            {
-                Title = "홀 추가";
-                SpaceName = string.Empty;
-                IsActive = true;
-            }
-        }
-
-        private bool CanSave()
-        {
-            return !string.IsNullOrWhiteSpace(SpaceName);
-        }
-
-        private void OnSave()
-        {
-            DialogResult = true;
-        }
-
-        private void OnCancel()
-        {
-            DialogResult = false;
-        }
+        private bool CanSave() => !string.IsNullOrWhiteSpace(SpaceName);
     }
 }
