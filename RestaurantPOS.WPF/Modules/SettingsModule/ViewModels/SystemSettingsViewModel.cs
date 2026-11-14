@@ -41,7 +41,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             _dialogService = dialogService;
             _demoDataService = demoDataService;
             _regionManager = regionManager;
-            DatabaseDescription = $"{(database.IsSqlite ? "SQLite" : "SQL Server")} · {database.Location}";
+            DatabaseDescription = $"{(database.IsSqlite ? "SQLite" : "SQL Server")} · {ShortenLocalAppData(database.Location)}";
             PaymentDescription = cardPayment.IsDemo ? "데모 결제 (실제 승인 없음)" : cardPayment.ProviderName;
             SelectThemeCommand = new DelegateCommand<string>(OnSelectTheme);
             SelectPrintModeCommand = new DelegateCommand<string>(OnSelectPrintMode);
@@ -140,6 +140,15 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             {
                 IsResetting = false;
             }
+        }
+
+        /// <summary>%LocalAppData% 아래 경로는 사용자 폴더 이름이 화면에 드러나지 않게 줄여 보여 준다.</summary>
+        private static string ShortenLocalAppData(string location)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return !string.IsNullOrEmpty(localAppData) && location.StartsWith(localAppData, StringComparison.OrdinalIgnoreCase)
+                ? "%LocalAppData%" + location[localAppData.Length..]
+                : location;
         }
 
         private void RaisePrintModeChanged()
