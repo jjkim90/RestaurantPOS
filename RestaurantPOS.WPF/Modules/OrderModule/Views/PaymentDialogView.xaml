@@ -137,9 +137,15 @@
                         <ui:SymbolIcon Symbol="WalletCreditCard24" FontSize="26" Foreground="{DynamicResource PosPrimaryTextBrush}" />
                     </Border>
                     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="{Binding CardProviderName}" />
-                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextMuted}" TextWrapping="Wrap" TextTrimming="None" MaxWidth="560"
-                                   Text="결제창이 열리면 카드 정보를 입력해 결제를 마칩니다. 승인되면 이 창이 자동으로 닫힙니다." />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="{Binding CardProviderName}" VerticalAlignment="Center" />
+                            <Border Margin="8,0,0,0" Style="{StaticResource PosChipWarning}"
+                                    Visibility="{Binding CardIsDemo, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="실제 승인 없음" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextMuted}" TextWrapping="Wrap" TextTrimming="None" MaxWidth="640"
+                                   Text="{Binding CardDescription}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

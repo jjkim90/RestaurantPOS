@@ -17,6 +17,15 @@ namespace RestaurantPOS.WPF.Infrastructure.Payments
         /// <summary>Short label for the flow, e.g. "토스페이먼츠 결제창".</summary>
         string ProviderName { get; }
 
+        /// <summary>결제 수단 안내 문구(결제 오버레이의 카드 영역).</summary>
+        string Description { get; }
+
+        /// <summary>승인을 기다리는 동안 보여 줄 문구.</summary>
+        string ProcessingMessage { get; }
+
+        /// <summary>실제 승인 없이 시연하는 데모 결제인지 여부. 화면에 "데모 결제" 표시를 붙인다.</summary>
+        bool IsDemo { get; }
+
         Task<CardPaymentResult> RequestAsync(OrderDTO order, decimal amount);
     }
 

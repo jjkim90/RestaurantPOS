@@ -29,6 +29,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
         public string ProviderName => "토스페이먼츠 결제창";
 
+        public string Description => "결제창이 열리면 카드 정보를 입력해 결제를 마칩니다. 승인되면 이 창이 자동으로 닫힙니다.";
+
+        public string ProcessingMessage => "토스페이먼츠 결제창에서 결제를 진행하세요.";
+
+        public bool IsDemo => false;
+
         public async Task<CardPaymentResult> RequestAsync(OrderDTO order, decimal amount)
         {
             if (!IsAvailable)

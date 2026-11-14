@@ -103,6 +103,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public bool CardAvailable => _cardPayment.IsAvailable;
         public string CardUnavailableReason => _cardPayment.UnavailableReason;
         public string CardProviderName => _cardPayment.ProviderName;
+        public string CardDescription => _cardPayment.Description;
+        public bool CardIsDemo => _cardPayment.IsDemo;
 
         public bool IsProcessing
         {
@@ -220,7 +222,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
             IsProcessing = true;
             ErrorMessage = string.Empty;
-            StatusMessage = $"{CardProviderName}에서 결제를 진행하세요.";
+            StatusMessage = _cardPayment.ProcessingMessage;
             try
             {
                 var result = await _cardPayment.RequestAsync(_order, TotalAmount);

@@ -130,7 +130,6 @@ namespace RestaurantPOS.WPF
             containerRegistry.RegisterSingleton<ShellViewModel>();
             containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
             containerRegistry.RegisterSingleton<IToastService, ToastService>();
-            containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
 
             // Memory Cache 등록
             containerRegistry.RegisterSingleton<IMemoryCache>(() => new MemoryCache(new MemoryCacheOptions()));
@@ -150,8 +149,42 @@ namespace RestaurantPOS.WPF
             // Serilog ILogger 등록
             containerRegistry.RegisterInstance<ILogger>(Log.Logger);
             
-            // 결제 API 서비스 등록
-            containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
+            // 결제: 토스페이먼츠 키가 있으면 실제 결제창, 없으면 데모 결제(Payments:Mode = Auto | Demo | Toss)
+            if (UseDemoPayments(configuration))
+            {
+                containerRegistry.RegisterScoped<ITossPaymentsService, FakeTossPaymentsService>();
+                containerRegistry.Register<ICardPaymentUi, SimulatedCardPaymentUi>();
+                Log.Information("결제: 데모 결제(실제 승인 없음)");
+            }
+            else
+            {
+                containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
+                containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
+                Log.Information("결제: 토스페이먼츠");
+            }
+        }
+
+        private static bool UseDemoPayments(IConfiguration configuration)
+        {
+            var mode = configuration["Payments:Mode"]?.Trim();
+            if (string.Equals(mode, "Demo", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (string.Equals(mode, "Toss", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(mode) && !string.Equals(mode, "Auto", StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Warning("알 수 없는 Payments:Mode 값 {Mode}, Auto로 처리합니다.", mode);
+            }
+
+            var hasKeys = !string.IsNullOrWhiteSpace(configuration["TossPayments:ClientKey"]) &&
+                          !string.IsNullOrWhiteSpace(configuration["TossPayments:SecretKey"]);
+            return !hasKeys;
         }
 
         protected override async void OnInitialized()
