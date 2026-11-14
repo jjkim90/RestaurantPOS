@@ -30,6 +30,9 @@ logs/
 # 테스트 결과
 TestResults/
 
+# 릴리스 패키지 (build/package-release.ps1)
+artifacts/
+
 # ReSharper
 _ReSharper*/
 *.DotSettings.user

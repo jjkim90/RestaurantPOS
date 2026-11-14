@@ -43,7 +43,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <Resource Include="Resources\app.ico" />
-    <Content Include="Resources\app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Resources\app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Resource Include="Resources\Fonts\*.otf" />
     <None Include="Resources\Fonts\Pretendard-OFL.txt" />
   </ItemGroup>
