@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Semantic color tokens (light). Views reference these keys with DynamicResource so the
+        palette can be swapped at runtime by ThemeService. Do not use raw hex values in views.
+    -->
+    <Color x:Key="PosShadowColor">#101828</Color>
+
+    <SolidColorBrush x:Key="PosBackgroundBrush" Color="#F3F4F6" />
+    <SolidColorBrush x:Key="PosSurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PosSurfaceAltBrush" Color="#F1F3F6" />
+    <SolidColorBrush x:Key="PosSurfaceSunkenBrush" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="PosSurfaceHoverBrush" Color="#EEF1F5" />
+    <SolidColorBrush x:Key="PosBorderBrush" Color="#E3E6EB" />
+    <SolidColorBrush x:Key="PosBorderStrongBrush" Color="#CDD2DA" />
+
+    <SolidColorBrush x:Key="PosTextBrush" Color="#14171C" />
+    <SolidColorBrush x:Key="PosTextMutedBrush" Color="#5B6472" />
+    <SolidColorBrush x:Key="PosTextSubtleBrush" Color="#8A93A0" />
+    <SolidColorBrush x:Key="PosTextOnAccentBrush" Color="#FFFFFF" />
+
+    <SolidColorBrush x:Key="PosPrimaryBrush" Color="#2F6FED" />
+    <SolidColorBrush x:Key="PosPrimaryHoverBrush" Color="#255FD4" />
+    <SolidColorBrush x:Key="PosPrimaryPressedBrush" Color="#1F51B5" />
+    <SolidColorBrush x:Key="PosPrimarySoftBrush" Color="#EAF1FE" />
+    <SolidColorBrush x:Key="PosPrimaryTextBrush" Color="#1F5BD6" />
+
+    <SolidColorBrush x:Key="PosSuccessBrush" Color="#11804F" />
+    <SolidColorBrush x:Key="PosSuccessAccentBrush" Color="#22A06B" />
+    <SolidColorBrush x:Key="PosSuccessSoftBrush" Color="#E6F5EE" />
+
+    <SolidColorBrush x:Key="PosWarningBrush" Color="#A35F00" />
+    <SolidColorBrush x:Key="PosWarningAccentBrush" Color="#F59E0B" />
+    <SolidColorBrush x:Key="PosWarningSoftBrush" Color="#FFF4E0" />
+
+    <SolidColorBrush x:Key="PosDangerBrush" Color="#D93036" />
+    <SolidColorBrush x:Key="PosDangerHoverBrush" Color="#C0272D" />
+    <SolidColorBrush x:Key="PosDangerPressedBrush" Color="#A32227" />
+    <SolidColorBrush x:Key="PosDangerSoftBrush" Color="#FDECEC" />
+
+    <SolidColorBrush x:Key="PosOverlayBrush" Color="#66101418" />
+    <SolidColorBrush x:Key="PosFocusBrush" Color="#2F6FED" />
+</ResourceDictionary>

@@ -16,6 +16,7 @@ using RestaurantPOS.Services;
 using RestaurantPOS.Services.Services;
 using RestaurantPOS.Services.Mappings;
 using RestaurantPOS.WPF.Infrastructure;
+using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
 using RestaurantPOS.WPF.Modules.OrderModule;
 using RestaurantPOS.WPF.Modules.MenuModule;
@@ -43,6 +44,9 @@ namespace RestaurantPOS.WPF
                 // Set DevExpress Theme
                 ApplicationThemeHelper.ApplicationThemeName = Theme.Office2019ColorfulName;
                 System.Diagnostics.Debug.WriteLine("DevExpress 테마 설정 완료");
+
+                // 앱 디자인 토큰 팔레트와 WPF-UI 테마 적용
+                Container.Resolve<IThemeService>().Apply(AppTheme.Light);
                 
                 var mainWindow = Container.Resolve<MainWindow>();
                 System.Diagnostics.Debug.WriteLine($"MainWindow 생성 완료: {mainWindow != null}");
@@ -113,6 +117,9 @@ namespace RestaurantPOS.WPF
             }, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory());
             var mapper = config.CreateMapper();
             containerRegistry.RegisterInstance<IMapper>(mapper);
+
+            // 테마 서비스 등록
+            containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
 
             // Memory Cache 등록
             containerRegistry.RegisterSingleton<IMemoryCache>(() => new MemoryCache(new MemoryCacheOptions()));
