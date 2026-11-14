@@ -1,39 +1,100 @@
-﻿using DevExpress.Xpf.Core;
-using Prism.Commands;
-using Prism.Ioc;
-using Prism.Mvvm;
-using Prism.Regions;
-using System;
-using System.Drawing;
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using System.Windows.Media;
+using RestaurantPOS.WPF.ViewModels;
+using Wpf.Ui.Controls;
 
 namespace RestaurantPOS.WPF
 {
     /// <summary>
-    /// Interaction logic for MainWindow.xaml
+    /// Application shell: title bar, app bar and the main navigation region.
     /// </summary>
-    public partial class MainWindow : ThemedWindow
+    public partial class MainWindow : FluentWindow
     {
         private const int IconBig = 1;
         private const int IconSmall = 0;
         private const int WmSetIcon = 0x0080;
 
-        public MainWindow()
+        private readonly ShellViewModel _viewModel;
+        private Rect _restoreBounds;
+        private WindowState _restoreState;
+
+        public MainWindow(ShellViewModel viewModel)
         {
             InitializeComponent();
-            DataContext = new MainWindowViewModel();
-            SourceInitialized += OnSourceInitialized;
+            _viewModel = viewModel;
+            DataContext = viewModel;
+            viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            SourceInitialized += (_, _) => ApplyWindowIcons();
         }
 
-        private void OnSourceInitialized(object? sender, EventArgs e)
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            ApplyWindowIcons();
+            if (e.PropertyName == nameof(ShellViewModel.IsFullScreen))
+            {
+                ApplyFullScreen(_viewModel.IsFullScreen);
+            }
         }
 
+        /// <summary>
+        /// Covers the whole monitor (including the taskbar) for kiosk-style use, and restores the
+        /// previous bounds when turned off.
+        /// </summary>
+        private void ApplyFullScreen(bool fullScreen)
+        {
+            if (fullScreen)
+            {
+                _restoreState = WindowState;
+                _restoreBounds = WindowState == WindowState.Normal
+                    ? new Rect(Left, Top, Width, Height)
+                    : RestoreBounds;
+
+                var monitor = GetMonitorBounds();
+                WindowState = WindowState.Normal;
+                ResizeMode = ResizeMode.NoResize;
+                Left = monitor.Left;
+                Top = monitor.Top;
+                Width = monitor.Width;
+                Height = monitor.Height;
+            }
+            else
+            {
+                ResizeMode = ResizeMode.CanResize;
+                if (!_restoreBounds.IsEmpty)
+                {
+                    Left = _restoreBounds.Left;
+                    Top = _restoreBounds.Top;
+                    Width = _restoreBounds.Width;
+                    Height = _restoreBounds.Height;
+                }
+                WindowState = _restoreState;
+            }
+        }
+
+        private Rect GetMonitorBounds()
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            var monitor = MonitorFromWindow(handle, MonitorDefaultToNearest);
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            {
+                return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+            }
+
+            var dpi = VisualTreeHelper.GetDpi(this);
+            return new Rect(
+                info.Monitor.Left / dpi.DpiScaleX,
+                info.Monitor.Top / dpi.DpiScaleY,
+                (info.Monitor.Right - info.Monitor.Left) / dpi.DpiScaleX,
+                (info.Monitor.Bottom - info.Monitor.Top) / dpi.DpiScaleY);
+        }
+
+        /// <summary>
+        /// Sets crisp taskbar and title icons from app.ico at the system icon sizes.
+        /// </summary>
         private void ApplyWindowIcons()
         {
             var iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "app.ico");
@@ -42,87 +103,59 @@ namespace RestaurantPOS.WPF
                 return;
             }
 
-            using var icon = new Icon(iconPath);
-            Icon = Imaging.CreateBitmapSourceFromHIcon(
-                icon.Handle,
-                System.Windows.Int32Rect.Empty,
-                BitmapSizeOptions.FromEmptyOptions());
-
             var windowHandle = new WindowInteropHelper(this).Handle;
-            SendMessage(windowHandle, WmSetIcon, (IntPtr)IconSmall, icon.Handle);
-            SendMessage(windowHandle, WmSetIcon, (IntPtr)IconBig, icon.Handle);
+            var big = LoadImage(IntPtr.Zero, iconPath, IconImageType, GetSystemMetrics(SmCxIcon), GetSystemMetrics(SmCyIcon), LrLoadFromFile);
+            var small = LoadImage(IntPtr.Zero, iconPath, IconImageType, GetSystemMetrics(SmCxSmIcon), GetSystemMetrics(SmCySmIcon), LrLoadFromFile);
+            if (big != IntPtr.Zero)
+            {
+                SendMessage(windowHandle, WmSetIcon, (IntPtr)IconBig, big);
+            }
+            if (small != IntPtr.Zero)
+            {
+                SendMessage(windowHandle, WmSetIcon, (IntPtr)IconSmall, small);
+            }
         }
+
+        private const uint IconImageType = 1;
+        private const uint LrLoadFromFile = 0x10;
+        private const int SmCxIcon = 11;
+        private const int SmCyIcon = 12;
+        private const int SmCxSmIcon = 49;
+        private const int SmCySmIcon = 50;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int cx, int cy, uint load);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
+
+        private const uint MonitorDefaultToNearest = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public NativeRect Monitor;
+            public NativeRect Work;
+            public uint Flags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-    }
-
-    public class MainWindowViewModel : BindableBase
-    {
-        private readonly IRegionManager _regionManager;
-        private readonly DispatcherTimer _timer;
-        private string _currentTime = string.Empty;
-
-        public string CurrentTime
-        {
-            get { return _currentTime; }
-            set { SetProperty(ref _currentTime, value); }
-        }
-
-        // Commands
-        public DelegateCommand ExitCommand { get; }
-        public DelegateCommand NavigateTableCommand { get; }
-        public DelegateCommand NavigateMenuCommand { get; }
-        public DelegateCommand NavigateEmployeeCommand { get; }
-        public DelegateCommand DailySalesCommand { get; }
-        public DelegateCommand MonthlySalesCommand { get; }
-        public DelegateCommand AboutCommand { get; }
-
-        public MainWindowViewModel()
-        {
-            // Try to get IRegionManager from container
-            try
-            {
-                _regionManager = Prism.Ioc.ContainerLocator.Container.Resolve<IRegionManager>();
-            }
-            catch
-            {
-                // Design time or container not ready
-            }
-
-            // Initialize commands
-            ExitCommand = new DelegateCommand(() => System.Windows.Application.Current.Shutdown());
-            NavigateTableCommand = new DelegateCommand(NavigateToTable);
-            NavigateMenuCommand = new DelegateCommand(NavigateToMenu);
-            NavigateEmployeeCommand = new DelegateCommand(() => { /* TODO: [Future Feature] 직원 관리 모듈 - v2.0 */ });
-            DailySalesCommand = new DelegateCommand(() => { /* TODO: [Future Feature] 일별 매출 통계 - v2.0 */ });
-            MonthlySalesCommand = new DelegateCommand(() => { /* TODO: [Future Feature] 월별 매출 통계 - v2.0 */ });
-            AboutCommand = new DelegateCommand(ShowAbout);
-
-            // Setup timer for current time
-            _timer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(1)
-            };
-            _timer.Tick += (s, e) => CurrentTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            _timer.Start();
-        }
-
-        private void NavigateToTable()
-        {
-            _regionManager?.RequestNavigate("MainRegion", "TableManagementView");
-        }
-
-        private void NavigateToMenu()
-        {
-            _regionManager?.RequestNavigate("MainRegion", "MenuManagementView");
-        }
-
-        private void ShowAbout()
-        {
-            DXMessageBox.Show("Restaurant POS System v1.0\n\n음식점 주문 관리 시스템", "정보", 
-                System.Windows.MessageBoxButton.OK, 
-                System.Windows.MessageBoxImage.Information);
-        }
     }
 }

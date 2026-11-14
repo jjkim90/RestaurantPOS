@@ -1,44 +1,174 @@
-﻿<dx:ThemedWindow x:Class="RestaurantPOS.WPF.MainWindow"
+<ui:FluentWindow x:Class="RestaurantPOS.WPF.MainWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-                 xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
-                 xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
+                 xmlns:sys="clr-namespace:System;assembly=System.Runtime"
                  xmlns:prism="http://prismlibrary.com/"
-                 xmlns:local="clr-namespace:RestaurantPOS.WPF"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:vm="clr-namespace:RestaurantPOS.WPF.ViewModels"
                  mc:Ignorable="d"
-                 Title="Restaurant POS System" 
-                 Height="845" Width="1366" 
-                 WindowState="Normal"
+                 d:DataContext="{d:DesignInstance vm:ShellViewModel}"
+                 Title="RestaurantPOS"
+                 Width="1366" Height="845"
+                 MinWidth="1024" MinHeight="680"
                  WindowStartupLocation="CenterScreen"
+                 WindowState="Maximized"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 WindowCornerPreference="Round"
                  FontFamily="{DynamicResource PosFontFamily}"
                  Background="{DynamicResource PosBackgroundBrush}"
-                Icon="Resources/app.ico">
-    <dx:ThemedWindow.HeaderItems>
-        <TextBlock Text="Restaurant POS System" VerticalAlignment="Center" FontWeight="Bold" Margin="10,0"/>
-    </dx:ThemedWindow.HeaderItems>
-    
+                 Foreground="{DynamicResource PosTextBrush}"
+                 Icon="Resources/app.ico">
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="F11" Command="{Binding ToggleFullScreenCommand}" />
+    </ui:FluentWindow.InputBindings>
+
+    <ui:FluentWindow.Resources>
+        <sys:Boolean x:Key="TrueValue">True</sys:Boolean>
+
+        <!-- App bar navigation button. Tag=True marks the section that is currently visible. -->
+        <Style x:Key="AppBarNavButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource PosTextMutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{StaticResource PosRadius}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="{StaticResource TrueValue}">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosPrimarySoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PosPrimaryTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PosFocusBrush}" />
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AppBarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource AppBarNavButtonStyle}">
+            <Setter Property="Width" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Height" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="2,0" />
+        </Style>
+    </ui:FluentWindow.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="25"/>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        
-        <!-- Main Content Region -->
-        <ContentControl Grid.Row="0" 
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="RestaurantPOS"
+                     Visibility="{Binding IsFullScreen, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/RestaurantPOS.WPF;component/Resources/app.ico" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- App bar: brand, current section, global navigation, clock -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource PosSurfaceBrush}"
+                BorderBrush="{DynamicResource PosBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="20,0">
+            <Grid Height="72">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource PosPrimaryBrush}">
+                        <ui:SymbolIcon Symbol="Food24" FontSize="22" Foreground="{DynamicResource PosTextOnAccentBrush}" />
+                    </Border>
+                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center"
+                               Style="{StaticResource PosTextBodyStrong}" Text="RestaurantPOS" />
+                    <Border Width="1" Height="24" Margin="20,0" Background="{DynamicResource PosBorderStrongBrush}" />
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextTitle}"
+                               Text="{Binding SectionTitle}" AutomationProperties.AutomationId="ShellSectionTitle" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button Style="{StaticResource AppBarNavButtonStyle}"
+                            Command="{Binding NavigateTablesCommand}"
+                            Tag="{Binding IsTablesActive}"
+                            AutomationProperties.Name="테이블">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Grid24" FontSize="20" />
+                            <TextBlock Margin="8,0,0,0" Text="테이블" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource AppBarNavButtonStyle}"
+                            Command="{Binding NavigatePaymentHistoryCommand}"
+                            Tag="{Binding IsPaymentHistoryActive}"
+                            AutomationProperties.Name="결제 내역">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Receipt24" FontSize="20" />
+                            <TextBlock Margin="8,0,0,0" Text="결제 내역" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource AppBarNavButtonStyle}"
+                            Command="{Binding NavigateSettingsCommand}"
+                            Tag="{Binding IsSettingsActive}"
+                            AutomationProperties.Name="설정">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Settings24" FontSize="20" />
+                            <TextBlock Margin="8,0,0,0" Text="설정" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource PosTextAmount}"
+                                   FontSize="{StaticResource PosFontSizeTitle}"
+                                   Text="{Binding TimeText}" AutomationProperties.AutomationId="ShellClock" />
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource PosTextCaption}" Text="{Binding DateText}" />
+                    </StackPanel>
+                    <Border Width="1" Height="32" Margin="0,0,8,0" Background="{DynamicResource PosBorderBrush}" />
+                    <Button Style="{StaticResource AppBarIconButtonStyle}"
+                            Command="{Binding ToggleFullScreenCommand}"
+                            AutomationProperties.Name="전체화면"
+                            ToolTip="전체화면 (F11)">
+                        <Grid>
+                            <ui:SymbolIcon Symbol="FullScreenMaximize24" FontSize="20"
+                                           Visibility="{Binding IsFullScreen, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                            <ui:SymbolIcon Symbol="FullScreenMinimize24" FontSize="20"
+                                           Visibility="{Binding IsFullScreen, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ContentControl Grid.Row="2"
                         x:Name="ContentRegion"
-                        prism:RegionManager.RegionName="MainRegion"
-                        Margin="5"/>
-        
-        <!-- Status Bar -->
-        <dxb:StatusBarControl Grid.Row="1">
-            <dxb:StatusBarControl.Items>
-                <dxb:BarStaticItem Content="준비" Alignment="Near"/>
-                <dxb:BarStaticItem x:Name="CurrentTimeStatusBar" 
-                                   Content="{Binding CurrentTime}" 
-                                   Alignment="Far"/>
-            </dxb:StatusBarControl.Items>
-        </dxb:StatusBarControl>
+                        Focusable="False"
+                        prism:RegionManager.RegionName="MainRegion" />
     </Grid>
-</dx:ThemedWindow>
+</ui:FluentWindow>

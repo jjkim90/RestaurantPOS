@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using DevExpress.Xpf.Core;
 using DryIoc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -22,7 +21,7 @@ using RestaurantPOS.WPF.Modules.OrderModule;
 using RestaurantPOS.WPF.Modules.MenuModule;
 using RestaurantPOS.WPF.Modules.SettingsModule;
 using RestaurantPOS.WPF.Modules.PaymentHistoryModule;
-using RestaurantPOS.WPF.Views;
+using RestaurantPOS.WPF.ViewModels;
 using Serilog;
 using System;
 using System.IO;
@@ -41,10 +40,6 @@ namespace RestaurantPOS.WPF
             {
                 System.Diagnostics.Debug.WriteLine("CreateShell 시작");
                 
-                // Set DevExpress Theme
-                ApplicationThemeHelper.ApplicationThemeName = Theme.Office2019ColorfulName;
-                System.Diagnostics.Debug.WriteLine("DevExpress 테마 설정 완료");
-
                 // 앱 디자인 토큰 팔레트와 WPF-UI 테마 적용
                 Container.Resolve<IThemeService>().Apply(AppTheme.Light);
                 
@@ -118,8 +113,9 @@ namespace RestaurantPOS.WPF
             var mapper = config.CreateMapper();
             containerRegistry.RegisterInstance<IMapper>(mapper);
 
-            // 테마 서비스 등록
+            // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
+            containerRegistry.RegisterSingleton<ShellViewModel>();
 
             // Memory Cache 등록
             containerRegistry.RegisterSingleton<IMemoryCache>(() => new MemoryCache(new MemoryCacheOptions()));
@@ -187,8 +183,6 @@ namespace RestaurantPOS.WPF
             
             // TossPaymentsService는 필요할 때 수동으로 등록
 
-            // Views 등록
-            containerRegistry.RegisterForNavigation<MainWindow>(nameof(MainWindow));
             
             System.Diagnostics.Debug.WriteLine("RegisterTypes 완료 - Configuration 및 TossPaymentsService 포함");
         }
@@ -245,6 +239,7 @@ namespace RestaurantPOS.WPF
 
                 // 초기 화면으로 TableManagementView 표시 (Prism Navigation 사용)
                 var regionManager = Container.Resolve<Prism.Regions.IRegionManager>();
+                Container.Resolve<ShellViewModel>().AttachToRegion(regionManager.Regions["MainRegion"]);
                 regionManager.RequestNavigate("MainRegion", "TableManagementView");
 
                 Log.Information("애플리케이션이 성공적으로 초기화되었습니다.");
