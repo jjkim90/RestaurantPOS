@@ -1,147 +1,149 @@
 # RestaurantPOS
 
-테이블, 주문, 결제 상태를 분리해 관리하는 WPF 기반 레스토랑 POS입니다.  
-추가 주문 시 신규 항목만 확정·출력되도록 흐름을 나눴고, 결제 완료 시 주문/테이블/결제 이력을 함께 갱신하도록 구성했습니다.  
-UI는 Prism 기반으로 모듈화했고, 상태 변경 책임은 서비스 계층에 모아 화면과 데이터 접근 로직의 결합을 줄였습니다.
+[![CI](https://github.com/jjkim90/RestaurantPOS/actions/workflows/ci.yml/badge.svg)](https://github.com/jjkim90/RestaurantPOS/actions/workflows/ci.yml)
 
-![RestaurantPOS overview](docs/gifs/pos-overview.gif)
+테이블, 주문, 결제 상태를 분리해 관리하는 WPF 레스토랑 POS입니다.
+추가 주문 시 새로 담은 메뉴만 주방으로 보내고, 결제가 끝나면 주문·테이블·결제 기록을 한 번에 갱신합니다.
+설치할 것 없이 `dotnet run` 한 줄로 영업 중인 매장 데모가 열립니다.
+
+![주문부터 영수증까지](docs/gifs/pos-overview.gif)
+
+## 바로 실행
+
+Windows 10/11과 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)만 있으면 됩니다. SQL Server, 결제 키, 프린터는 필요 없습니다.
+
+```bash
+git clone https://github.com/jjkim90/RestaurantPOS.git
+cd RestaurantPOS
+dotnet run --project RestaurantPOS.WPF
+```
+
+- 첫 실행 때 `%LocalAppData%\RestaurantPOS\pos.db`(SQLite)를 만들고, 진행 중인 주문 8건과 최근 나흘의 결제 내역이 있는 데모 데이터를 채웁니다.
+- 카드 결제는 실제 승인 없이 진행되는 **데모 결제**로, 영수증과 주방 주문서는 **화면 미리보기**로 나옵니다.
+- 설정 › 시스템 설정의 **데모 데이터로 초기화**를 누르면 언제든 처음 상태로 돌아갑니다.
+
+### 실행 파일로 받기
+
+[Releases](https://github.com/jjkim90/RestaurantPOS/releases)에서 `RestaurantPOS-win-x64.zip`을 받아 압축을 풀고 `RestaurantPOS.WPF.exe`를 실행합니다. .NET 런타임이 포함된 단일 실행 파일이라 따로 설치할 것이 없습니다.
+
+## 주요 화면
+
+| 테이블 맵 | 주문 |
+|---|---|
+| ![테이블 맵](docs/images/table-management-overview.png) | ![주문](docs/images/order-management-overview.png) |
+| 경과시간이 30분을 넘으면 주황, 60분을 넘으면 빨강으로 표시하고 상단에 사용중 테이블과 오늘 매출을 보여 줍니다. | 주방에 보낸 메뉴는 잠그고, 새로 담은 메뉴만 강조해 "주방 전송 예정" 개수를 알려 줍니다. |
+
+| 추가 주문의 주방 주문서 | 현금 결제 |
+|---|---|
+| ![주방 주문서](docs/images/kitchen-ticket-preview.png) | ![현금 결제](docs/images/payment-dialog.png) |
+| 이미 보낸 메뉴가 있으면 "추가 주문"으로 표시하고 이번에 담은 메뉴만 찍습니다. | 키패드와 빠른 금액으로 받은 금액을 넣으면 거스름돈을 바로 계산합니다. |
+
+| 결제 내역 | 메뉴 관리 |
+|---|---|
+| ![결제 내역](docs/images/payment-history-overview.png) | ![메뉴 관리](docs/images/menu-settings-overview.png) |
+| 기간·결제 수단 필터, 결제 취소와 재결제, 동기화 실패 건 재시도를 한 화면에서 다룹니다. | 카테고리와 메뉴를 앱 안의 폼으로 편집하고, 목록에서 바로 품절로 바꿉니다. |
+
+| 포장·배달·대기 | 영수증 미리보기 | 시스템 설정 |
+|---|---|---|
+| ![포장·배달·대기](docs/images/system-tables-overview.png) | ![영수증](docs/images/receipt-preview.png) | ![시스템 설정](docs/images/system-settings.png) |
+| 매장 테이블과 같은 카드로 포장·배달·대기 주문을 받습니다. | 결제가 끝나면 영수증을 화면에 띄웁니다. | 테마, 출력 방식, 데모 데이터 초기화와 DB·결제 정보를 다룹니다. |
+
+다크 테마도 지원합니다.
+
+| 테이블 맵 | 주문 | 결제 내역 |
+|---|---|---|
+| ![다크 테이블 맵](docs/images/table-management-dark.png) | ![다크 주문](docs/images/order-management-dark.png) | ![다크 결제 내역](docs/images/payment-history-dark.png) |
 
 ## 핵심 문제와 해결
 
-- 추가 주문이 발생한 테이블에서 전체 주문을 다시 출력하면 주방에 중복 전달이 생길 수 있습니다.  
-  신규 주문 항목을 분리해 관리하고, 확정 시점에만 출력 대상으로 넘기도록 구성했습니다.
+- **추가 주문이 주방에 중복으로 가는 문제**
+  기존 주문과 새 주문을 같은 목록으로 다루면 추가 주문 때 이미 만든 메뉴까지 다시 출력됩니다.
+  주문 항목을 "대기"와 "확정"으로 나누고, 확정하는 순간의 대기 항목만 주방 주문서로 보냅니다. 테스트로 고정해 두었습니다.
 
-- 결제 완료 시 주문 상태, 테이블 상태, 결제 이력이 따로 반영되면 운영 상태가 어긋날 수 있습니다.  
-  결제 흐름의 상태 변경을 서비스 계층에서 하나의 저장 경계로 묶어 처리하도록 구성했습니다.
+- **결제 상태가 어긋나는 문제**
+  결제 기록 생성, 주문 완료, 테이블 비우기 중 일부만 저장되면 운영 상태가 꼬입니다.
+  세 변경을 서비스 계층의 한 트랜잭션으로 묶었고, 결제 저장이 실패하면 셋 다 그대로 남는지 테스트합니다.
 
-- WPF 화면이 늘어날수록 ViewModel이 데이터 접근과 상태 변경까지 직접 다루면 수정 범위가 커집니다.  
-  화면은 ViewModel, 상태 변경은 서비스, 저장은 Repository/UoW로 나눠 책임을 분리했습니다.
+- **화면과 데이터 접근이 엉키는 문제**
+  화면은 ViewModel, 상태 변경은 Service, 저장은 Repository·Unit of Work로 나눴습니다.
+  ViewModel은 다이얼로그 뷰를 직접 만들지 않고 뷰모델만 넘겨서, 대화상자·토스트 대역으로 테스트할 수 있습니다.
 
-## 주요 기능
+## 이번 개선 (2026-11)
 
-| 테이블 관리 | 주문 관리 |
-|---|---|
-| ![Table management](docs/images/table-management-overview.png) | ![Order management](docs/images/order-management-overview.png) |
+| 영역 | 이전 | 이후 |
+|---|---|---|
+| UI | DevExpress 평가판(재배포 불가), Win32 메시지 박스 | WPF-UI 4.3과 자체 디자인 토큰, 앱 안 다이얼로그·토스트, 라이트·다크 |
+| 런타임 | .NET 8(2026-11 지원 종료) | .NET 10 LTS, EF Core 10 |
+| 데이터 | SQL Server 필수, 마이그레이션·스크립트 혼재 | SQLite 기본(SQL Server 선택), `EnsureCreated`와 시드로 일원화 |
+| 매핑 | AutoMapper 15(취약점, 상용 라이선스) | Mapperly 소스 생성기 |
+| 결제·출력 | 결제 키·프린터 없으면 시연 불가 | 데모 결제, 영수증·주방 주문서 미리보기 |
+| 품질 | 테스트 프로젝트 없음, 빌드 경고 100여 건 | xUnit 테스트 40개, 경고 0, GitHub Actions CI |
 
-### 핵심 기능
+개선 중 찾아 고친 기존 결함:
 
-- 추가 주문 항목 분리 및 주방 출력
-- 결제 완료 시 주문/테이블/결제 이력 동시 갱신
-- 결제 취소 및 재결제 처리 로직
-- 결제 이력 조회와 거래 상태 추적 구조
-
-### 보조 기능
-
-- 공간 및 테이블 관리
-- 메뉴 카테고리 및 메뉴 관리
-- 영수증 출력 및 재출력
-- 초기 시드 데이터 구성
-
-메뉴 카테고리와 메뉴 항목을 관리하는 설정 화면입니다.
-
-![Menu settings overview](docs/images/menu-settings-overview.png)
-
-포장, 배달, 대기 주문을 별도 테이블 흐름으로 관리하는 화면입니다.
-
-![System tables overview](docs/images/system-tables-overview.png)
+- 결제를 모두 취소해도 주문이 '완료'로 남던 문제
+- 판매 중지·비표시로 새로 만든 메뉴·카테고리가 DB 기본값 때문에 판매 중·표시로 저장되던 문제
+- 메뉴 관리에서 품절 메뉴가 사라져 다시 판매로 돌릴 수 없던 문제
+- 주문 화면에서 기존 주문이 가끔 비어 보이던 DbContext 동시 사용 문제
 
 ## 기술 스택
 
-- C#, .NET 8, WPF
-- Prism
-  화면 기능을 모듈 단위로 나누고 ViewModel 중심 구조를 유지하기 위해 사용했습니다.
-- Entity Framework Core + SQL Server
-  주문, 테이블, 결제 이력 같은 상태 데이터를 관계형 모델로 관리하기 위해 사용했습니다.
-- Repository Pattern + Unit of Work
-  여러 상태 변경이 함께 일어나는 흐름에 저장 경계를 두기 위해 사용했습니다.
-- TossPayments + WebView2
-  카드 결제 화면을 앱 내부에서 열고, 결제 결과를 다시 앱 로직으로 연결하기 위해 사용했습니다.
-- DryIoc, DevExpress, AutoMapper, Serilog
-  DI 구성, 화면 구성, DTO 매핑, 로그 기록에 사용했습니다.
-
-![TossPayments WebView](docs/gifs/toss-payment-flow.gif)
+- **C# / .NET 10 / WPF** — 데스크톱 POS
+- **WPF-UI 4.3** — Fluent 스타일 창과 기본 컨트롤. 색·간격·글꼴은 `Themes/`의 자체 토큰으로 관리
+- **Prism 8 (DryIoc)** — 모듈과 영역 내비게이션, DI
+- **Entity Framework Core 10 + SQLite / SQL Server** — 프로바이더는 설정으로 선택. SQLite에서는 금액을 정수(원)로 저장해 정렬·합계를 DB에서 처리
+- **Repository + Unit of Work** — 여러 상태 변경을 한 저장 경계로 묶음
+- **Mapperly** — 컴파일 시점에 생성되는 엔티티↔DTO 매핑
+- **TossPayments + WebView2** — 결제 키가 있으면 실제 결제창, 없으면 데모 결제
+- **Serilog** — 파일 로그
+- **xUnit** — SQLite 인메모리 DB로 서비스·ViewModel 테스트
+- **Pretendard** — 한글 UI 글꼴(SIL OFL 1.1, `RestaurantPOS.WPF/Resources/Fonts`)
 
 ## 아키텍처
 
-프로젝트는 `Core / Data / Services / WPF` 레이어로 분리되어 있습니다.
+```text
+View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLite | SQL Server
+              └─ IAppDialogService · IToastService · IPrintService · ICardPaymentUi
+```
 
-- `Core`
-  엔티티, DTO, Enum, 인터페이스 정의
-- `Data`
-  `DbContext`, EF Core 설정, Repository, Unit of Work
-- `Services`
-  주문, 결제, 메뉴, 결제 이력, 출력 관련 비즈니스 로직
-- `WPF`
-  Prism 모듈 기반 UI와 ViewModel
-
-요청 흐름 예시:
-
-`View` -> `ViewModel` -> `Service` -> `UnitOfWork/Repository` -> `DbContext` -> `SQL Server`
-
-핵심 원칙은 세 가지입니다.
-
-- 상태 변경 책임은 서비스 계층에 둡니다.
-- ViewModel에서 직접 데이터 접근 세부 구현을 다루지 않습니다.
-- 주문/결제처럼 여러 변경이 함께 일어나는 흐름은 하나의 저장 경계로 묶습니다.
-
-## 핵심 구현 상세
-
-### 1. 추가 주문 항목 분리
-
-기존 주문과 신규 주문을 같은 목록으로만 처리하면, 추가 주문 시 기존 메뉴까지 다시 주방으로 전달될 수 있습니다.  
-이 프로젝트에서는 화면에서 기존 주문 항목과 신규 주문 항목을 나눠 관리하고, 확정 시점에만 신규 항목을 주문 흐름에 반영하도록 구성했습니다.  
-그 결과 추가 주문이 발생해도 이번에 추가된 메뉴만 주방 출력 대상으로 다룰 수 있게 했습니다.
-
-![Additional order flow](docs/gifs/additional-order-flow.gif)
-
-### 2. 결제 완료 시 상태 정합성 처리
-
-결제 완료 시점에는 결제 이력 생성, 주문 상태 변경, 테이블 상태 복구가 함께 일어나야 합니다.  
-이 중 일부만 저장되면 POS 운영 상태가 쉽게 어긋납니다.  
-이 프로젝트에서는 결제 관련 변경을 서비스 계층에서 하나의 트랜잭션 흐름으로 처리하도록 구성해, 상태 변경 책임을 한곳에 모았습니다.
-
-| 결제 선택 | 결제 후 상태 |
+| 프로젝트 | 역할 |
 |---|---|
-| ![Payment dialog](docs/images/payment-dialog.png) | ![Payment complete state](docs/images/payment-complete-state.png) |
+| `RestaurantPOS.Core` | 엔티티, DTO, Enum, 인터페이스 |
+| `RestaurantPOS.Data` | `DbContext`와 EF 설정, 프로바이더 선택, 저장 시각 인터셉터, Repository·Unit of Work, 데모 시드 |
+| `RestaurantPOS.Services` | 주문·결제·결제 내역·메뉴·출력 로직, 매핑 |
+| `RestaurantPOS.WPF` | Prism 모듈(테이블·주문·결제 내역·메뉴·설정), 셸, 다이얼로그·토스트, 테마 |
+| `RestaurantPOS.Tests` | 서비스·저장 규칙·ViewModel 테스트 |
 
-### 3. 거래 상태 추적 구조
+## 설정
 
-정상 결제 흐름만 처리하면 구현은 단순하지만, 운영 관점에서는 실패 상태를 구분할 수 있어야 합니다.  
-이 프로젝트에는 거래별 동기화 상태를 두고, 실패 상태 거래를 조회할 수 있는 구조와 재처리 진입용 서비스 구조를 두었습니다.  
-다만 재시도 로직 자체는 아직 단순한 형태이며, 운영 수준으로 더 정교하게 다듬을 여지가 남아 있습니다.
+설정 파일 없이도 실행됩니다. 바꾸고 싶을 때만 `RestaurantPOS.WPF/appsettings.template.json`을 `appsettings.json`으로 복사해 고칩니다.
 
-| 결제 내역 조회 | 취소 및 재결제 처리 |
-|---|---|
-| ![Payment history overview](docs/images/payment-history-overview.png) | ![Retry or cancel dialog](docs/images/retry-or-cancel-dialog.png) |
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `Database:Provider` | `Sqlite` | `Sqlite` 또는 `SqlServer` |
+| `ConnectionStrings:Sqlite` | 비어 있음 | 비우면 `%LocalAppData%\RestaurantPOS\pos.db` |
+| `ConnectionStrings:SqlServer` | `.\SQLEXPRESS`의 `RestaurantPOS` | SQL Server를 고를 때 사용 |
+| `Payments:Mode` | `Auto` | `Auto`는 토스 키가 있으면 실제 결제, 없으면 데모 결제. `Demo`, `Toss`로 고정 가능 |
+| `TossPayments:ClientKey`, `SecretKey` | 비어 있음 | 토스페이먼츠 테스트 키 |
+| `Printing:Mode` | `Preview` | `Preview`(화면), `Printer`(기본 프린터), `Off`. 시스템 설정에서 고른 값이 우선 |
 
-## 실행 방법
+## 테스트
 
-### 권장 실행 경로
+```bash
+dotnet test
+```
 
-1. `.\SQLEXPRESS` 기준의 SQL Server Express 환경을 준비합니다.
-2. `RestaurantPOS.WPF/appsettings.template.json`을 복사해 `RestaurantPOS.WPF/appsettings.json`을 만들고, 데이터베이스 연결 문자열과 `TossPayments.ClientKey`, `TossPayments.SecretKey`를 입력합니다.
-3. Visual Studio에서 `RestaurantPOS.sln`을 열고 `RestaurantPOS.WPF`를 시작 프로젝트로 실행합니다.
-
-앱 시작 시 데이터베이스 생성 확인과 시드 데이터 입력 흐름이 포함되어 있어, 기본 데이터가 없는 경우 초기 데이터가 자동으로 구성되도록 작성되어 있습니다.
-
-### 참고 경로
-
-- `Scripts` 폴더에는 데이터베이스 생성용 SQL 스크립트가 포함되어 있습니다.
-- `apply-migration.bat`는 EF Core migration 적용용 보조 경로입니다.
-
-### 데모 가능 범위
-
-- SQL Server 환경이 준비되어 있으면 기본 테이블/주문 흐름은 데모 가능합니다.
-- 카드 결제는 TossPayments 테스트용 `ClientKey`/`SecretKey`와 WebView2 환경이 필요합니다.
-- 프린터가 없으면 출력 관련 기능은 환경에 따라 정상 동작하지 않을 수 있습니다.
+SQLite 인메모리 DB에서 앱과 같은 모델로 40개 테스트를 실행합니다. 추가 주문의 주방 출력 대상, 결제와 실패 시 롤백, 취소·재결제, 결제 내역 필터와 집계, 데모 시드, 주문·결제 화면 ViewModel 흐름을 다룹니다. GitHub Actions는 경고를 오류로 처리해 빌드하고 테스트합니다.
 
 ## 프로젝트 구조
 
 ```text
 RestaurantPOS
+├─ .github/workflows/ci.yml
 ├─ RestaurantPOS.Core
 ├─ RestaurantPOS.Data
 ├─ RestaurantPOS.Services
 ├─ RestaurantPOS.WPF
-└─ Scripts
+├─ RestaurantPOS.Tests
+└─ docs (스크린샷, GIF)
 ```
