@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(c => c.CategoryId);
 
             builder.Property(c => c.CategoryId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(c => c.CategoryName)
                 .IsRequired()
@@ -23,18 +23,6 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasIndex(c => new { c.CategoryName, c.IsDeleted })
                 .IsUnique()
                 .HasFilter("[IsDeleted] = 0");
-
-            builder.Property(c => c.DisplayOrder)
-                .HasDefaultValue(0);
-
-            builder.Property(c => c.IsActive)
-                .HasDefaultValue(true);
-
-            builder.Property(c => c.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
-
-            builder.Property(c => c.IsDeleted)
-                .HasDefaultValue(false);
 
             // Index
             builder.HasIndex(c => new { c.DisplayOrder, c.IsActive });

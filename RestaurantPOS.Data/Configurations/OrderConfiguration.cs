@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(o => o.OrderId);
 
             builder.Property(o => o.OrderId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(o => o.OrderNumber)
                 .IsRequired()
@@ -22,26 +22,15 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasIndex(o => o.OrderNumber)
                 .IsUnique();
 
-            builder.Property(o => o.OrderDate)
-                .HasDefaultValueSql("SYSDATETIME()");
-
             builder.Property(o => o.TotalAmount)
-                .HasPrecision(10, 2)
-                .HasDefaultValue(0);
+                .HasPrecision(10, 2);
 
             builder.Property(o => o.Status)
                 .IsRequired()
-                .HasMaxLength(20)
-                .HasDefaultValue("Pending");
+                .HasMaxLength(20);
 
             builder.Property(o => o.PaymentMethod)
                 .HasMaxLength(20);
-
-            builder.Property(o => o.IsPrinted)
-                .HasDefaultValue(false);
-
-            builder.Property(o => o.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
 
             // Relationships
             builder.HasOne(o => o.Table)

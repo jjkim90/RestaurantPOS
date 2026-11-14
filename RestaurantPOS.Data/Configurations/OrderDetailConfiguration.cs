@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(od => od.OrderDetailId);
 
             builder.Property(od => od.OrderDetailId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(od => od.Quantity);
 
@@ -26,17 +26,10 @@ namespace RestaurantPOS.Data.Configurations
             builder.Property(od => od.Note)
                 .HasMaxLength(200);
 
-            builder.Property(od => od.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
-
             // 새로 추가된 속성들 구성
-            builder.Property(od => od.IsNewItem)
-                .HasDefaultValue(false);
-
             builder.Property(od => od.Status)
                 .HasConversion<string>()
-                .HasMaxLength(20)
-                .HasDefaultValue(RestaurantPOS.Core.Enums.OrderDetailStatus.Pending);
+                .HasMaxLength(20);
 
             builder.Property(od => od.ConfirmedAt)
                 .IsRequired(false);

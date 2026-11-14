@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(s => s.SpaceId);
 
             builder.Property(s => s.SpaceId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(s => s.SpaceName)
                 .IsRequired()
@@ -23,19 +23,7 @@ namespace RestaurantPOS.Data.Configurations
                 .IsUnique()
                 .HasFilter("[IsDeleted] = 0");
 
-            builder.Property(s => s.IsSystem)
-                .HasDefaultValue(false);
-
-            builder.Property(s => s.IsActive)
-                .HasDefaultValue(true);
-
-            builder.Property(s => s.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
-
             // Soft delete configuration
-            builder.Property(s => s.IsDeleted)
-                .HasDefaultValue(false);
-
             builder.Property(s => s.DeletedAt)
                 .IsRequired(false);
 

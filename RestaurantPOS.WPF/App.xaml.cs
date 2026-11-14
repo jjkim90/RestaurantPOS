@@ -99,27 +99,23 @@ namespace RestaurantPOS.WPF
             // Serilog 설정
             ConfigureLogging();
 
-            try
-            {
-                System.Diagnostics.Debug.WriteLine("DbContext 등록 시작");
-                
-                // DbContext 등록 - 하드코딩된 연결 문자열 사용
-                containerRegistry.Register<DbContextOptions<RestaurantContext>>(() =>
-                {
-                    var optionsBuilder = new DbContextOptionsBuilder<RestaurantContext>();
-                    optionsBuilder.UseSqlServer(GetConnectionString());
-                    return optionsBuilder.Options;
-                });
+            // 설정 파일(appsettings.json)은 없어도 된다. 없으면 SQLite 기본값으로 실행한다.
+            var configuration = BuildConfiguration();
+            containerRegistry.RegisterInstance<IConfiguration>(configuration);
 
-                containerRegistry.RegisterScoped<RestaurantContext>();
-                
-                System.Diagnostics.Debug.WriteLine("DbContext 등록 완료");
-            }
-            catch (Exception ex)
+            // DbContext 등록 - Database:Provider(기본 Sqlite)와 ConnectionStrings:<Provider>로 결정한다.
+            // 잘못된 설정은 처음 쓰는 시점(OnInitialized)에 예외가 나서 앱 다이얼로그로 안내된다.
+            containerRegistry.RegisterSingleton<DatabaseTarget>(() =>
             {
-                System.Diagnostics.Debug.WriteLine($"DbContext 등록 오류: {ex.Message}");
-                throw;
-            }
+                var provider = configuration["Database:Provider"];
+                var name = string.IsNullOrWhiteSpace(provider) ? RestaurantDatabase.SqliteProvider : provider.Trim();
+                var target = RestaurantDatabase.Resolve(name, configuration.GetConnectionString(name));
+                Log.Information("데이터베이스: {Provider} {Location}", target.Provider, target.Location);
+                return target;
+            });
+            containerRegistry.RegisterSingleton<DbContextOptions<RestaurantContext>>(
+                container => RestaurantDatabase.BuildOptions(container.Resolve<DatabaseTarget>()));
+            containerRegistry.RegisterScoped<RestaurantContext>();
 
             // Repository 및 UnitOfWork 등록
             containerRegistry.RegisterScoped<IUnitOfWork, UnitOfWork>();
@@ -154,56 +150,8 @@ namespace RestaurantPOS.WPF
             // Serilog ILogger 등록
             containerRegistry.RegisterInstance<ILogger>(Log.Logger);
             
-            // Configuration 등록 - 1단계: Configuration만 먼저 등록
-            try
-            {
-                System.Diagnostics.Debug.WriteLine("Configuration 등록 시작...");
-                
-                // Configuration 등록
-                var configuration = BuildConfiguration();
-                if (configuration != null)
-                {
-                    containerRegistry.RegisterInstance<IConfiguration>(configuration);
-                    System.Diagnostics.Debug.WriteLine("Configuration DI 등록 완료");
-                    Log.Information("Configuration successfully registered in DI container");
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("Configuration is null!");
-                    Log.Warning("Configuration is null, skipping registration");
-                }
-                
-                // 2단계: TossPaymentsService 등록
-                System.Diagnostics.Debug.WriteLine("TossPaymentsService 등록 시작...");
-                try
-                {
-                    containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
-                    System.Diagnostics.Debug.WriteLine("TossPaymentsService DI 등록 완료");
-                    Log.Information("TossPaymentsService successfully registered in DI container");
-                }
-                catch (Exception serviceEx)
-                {
-                    System.Diagnostics.Debug.WriteLine($"TossPaymentsService 등록 오류: {serviceEx.Message}");
-                    Log.Error(serviceEx, "Failed to register TossPaymentsService");
-                    // 서비스 등록 실패해도 애플리케이션은 계속 실행
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Configuration 등록 오류: {ex.Message}");
-                Log.Error(ex, "Failed to register Configuration in DI container");
-                
-                // 오류가 발생해도 애플리케이션은 계속 실행되도록 함
-                // 빈 Configuration을 등록
-                var emptyConfig = new ConfigurationBuilder().Build();
-                containerRegistry.RegisterInstance<IConfiguration>(emptyConfig);
-                System.Diagnostics.Debug.WriteLine("Empty Configuration registered as fallback");
-            }
-            
-            // TossPaymentsService는 필요할 때 수동으로 등록
-
-            
-            System.Diagnostics.Debug.WriteLine("RegisterTypes 완료 - Configuration 및 TossPaymentsService 포함");
+            // 결제 API 서비스 등록
+            containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
         }
 
         protected override async void OnInitialized()
@@ -257,7 +205,7 @@ namespace RestaurantPOS.WPF
                 Log.Fatal(ex, "애플리케이션 초기화 중 오류가 발생했습니다.");
                 await Container.Resolve<IAppDialogService>().AlertAsync(
                     "데이터를 준비하지 못했습니다",
-                    $"데이터베이스를 열거나 초기 데이터를 만드는 중 오류가 났습니다.\n{ex.Message}\n\n설정 파일(appsettings.json)의 데이터베이스 항목을 확인하세요. 확인을 누르면 종료합니다.",
+                    $"데이터베이스를 열거나 초기 데이터를 만드는 중 오류가 났습니다.\n{ex.GetBaseException().Message}\n\n설정 파일(appsettings.json)의 데이터베이스 항목을 확인하세요. 확인을 누르면 종료합니다.",
                     DialogTone.Danger,
                     "종료");
                 Current.Shutdown();
@@ -342,12 +290,6 @@ namespace RestaurantPOS.WPF
         {
             Log.CloseAndFlush();
             base.OnExit(e);
-        }
-
-        private string GetConnectionString()
-        {
-            // 나중에 필요하면 여기서 다른 방식으로 연결 문자열을 가져올 수 있음
-            return "Server=.\\SQLEXPRESS;Database=RestaurantPOS;Integrated Security=true;TrustServerCertificate=true;";
         }
     }
 }

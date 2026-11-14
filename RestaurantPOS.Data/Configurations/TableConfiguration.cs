@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(t => t.TableId);
 
             builder.Property(t => t.TableId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(t => t.TableName)
                 .IsRequired()
@@ -28,17 +28,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.Property(t => t.TableStatus)
                 .IsRequired()
                 .HasConversion<string>()
-                .HasMaxLength(20)
-                .HasDefaultValue(Core.Enums.TableStatus.Available);
-
-            builder.Property(t => t.IsEditable)
-                .HasDefaultValue(true);
-
-            builder.Property(t => t.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
-
-            builder.Property(t => t.IsDeleted)
-                .HasDefaultValue(false);
+                .HasMaxLength(20);
 
             // Relationships
             builder.HasOne(t => t.Space)

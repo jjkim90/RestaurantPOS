@@ -13,7 +13,7 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasKey(m => m.MenuItemId);
 
             builder.Property(m => m.MenuItemId)
-                .UseIdentityColumn();
+                .ValueGeneratedOnAdd();
 
             builder.Property(m => m.ItemName)
                 .IsRequired()
@@ -24,12 +24,6 @@ namespace RestaurantPOS.Data.Configurations
 
             builder.Property(m => m.Description)
                 .HasMaxLength(500);
-
-            builder.Property(m => m.IsAvailable)
-                .HasDefaultValue(true);
-
-            builder.Property(m => m.CreatedAt)
-                .HasDefaultValueSql("SYSDATETIME()");
 
             // Relationships
             builder.HasOne(m => m.Category)
@@ -43,10 +37,7 @@ namespace RestaurantPOS.Data.Configurations
 
             // Check constraints
             builder.HasCheckConstraint("CK_MenuItems_Price", "[Price] > 0");
-            
-            builder.Property(m => m.IsDeleted)
-                .HasDefaultValue(false);
-                
+
             builder.HasIndex(m => m.IsDeleted);
             
             // Global query filter to exclude soft deleted records

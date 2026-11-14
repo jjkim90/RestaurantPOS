@@ -10,19 +10,6 @@ namespace RestaurantPOS.Data.Context
         {
         }
 
-        // Design-time constructor
-        public RestaurantContext()
-        {
-        }
-
-        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-        {
-            if (!optionsBuilder.IsConfigured)
-            {
-                optionsBuilder.UseSqlServer(@"Server=.\SQLEXPRESS;Database=RestaurantPOS;Integrated Security=true;TrustServerCertificate=true;");
-            }
-        }
-
         public DbSet<Space> Spaces { get; set; }
         public DbSet<Table> Tables { get; set; }
         public DbSet<Category> Categories { get; set; }
@@ -30,6 +17,22 @@ namespace RestaurantPOS.Data.Context
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderDetail> OrderDetails { get; set; }
         public DbSet<PaymentTransaction> PaymentTransactions { get; set; }
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            // 생성·수정 시각은 DB 기본값 대신 저장 직전에 채운다(프로바이더와 무관하게 같은 동작).
+            optionsBuilder.AddInterceptors(AuditTimestampInterceptor.Instance);
+        }
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            if (Database.IsSqlite())
+            {
+                // SQLite에는 decimal 형식이 없어 TEXT로 저장되고 DB에서 비교·정렬·합계를 할 수 없다.
+                // 원화 금액은 소수점이 없으므로 정수(원)로 저장한다.
+                configurationBuilder.Properties<decimal>().HaveConversion<long>();
+            }
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

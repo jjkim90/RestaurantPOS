@@ -22,13 +22,11 @@ namespace RestaurantPOS.Data.Configurations
 
             builder.Property(p => p.Status)
                 .IsRequired()
-                .HasMaxLength(50)
-                .HasDefaultValue("Completed");
+                .HasMaxLength(50);
 
             builder.Property(p => p.SyncStatus)
                 .IsRequired()
-                .HasMaxLength(50)
-                .HasDefaultValue("Synced");
+                .HasMaxLength(50);
 
             builder.Property(p => p.PaymentKey)
                 .HasMaxLength(200);
@@ -41,9 +39,6 @@ namespace RestaurantPOS.Data.Configurations
 
             builder.Property(p => p.PaymentDate)
                 .IsRequired();
-
-            builder.Property(p => p.CreatedAt)
-                .HasDefaultValueSql("GETDATE()");
 
             // Order 관계 설정
             builder.HasOne(p => p.Order)
