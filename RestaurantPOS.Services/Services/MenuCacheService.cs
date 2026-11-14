@@ -37,7 +37,7 @@ namespace RestaurantPOS.Services
                     // IsActive와 함께 IsDeleted도 확인
                     return categories.Where(c => c.IsActive && !c.IsDeleted).OrderBy(c => c.DisplayOrder).ToList();
                 }
-            });
+            }) ?? Enumerable.Empty<Category>();
         }
 
         public async Task<IEnumerable<MenuItem>> GetMenuItemsByCategoryAsync(int categoryId)
@@ -58,7 +58,7 @@ namespace RestaurantPOS.Services
                     var visibleItems = menuItems.Where(m => !m.IsDeleted).ToList();
                     return visibleItems;
                 }
-            });
+            }) ?? Enumerable.Empty<MenuItem>();
         }
 
         public void InvalidateCache()

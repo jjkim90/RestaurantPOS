@@ -16,7 +16,6 @@ namespace RestaurantPOS.Services.Services
         private Timer? _backgroundTimer;
         private readonly TimeSpan _syncInterval = TimeSpan.FromMinutes(5);
         private bool _isSyncing = false;
-        private readonly int _maxRetryCount = 3;
 
         public PaymentSyncService(
             IPaymentHistoryService paymentHistoryService,

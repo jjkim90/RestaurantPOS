@@ -8,7 +8,10 @@ namespace RestaurantPOS.Data.Configurations
     {
         public void Configure(EntityTypeBuilder<MenuItem> builder)
         {
-            builder.ToTable("MenuItems");
+            builder.ToTable("MenuItems", t =>
+            {
+                t.HasCheckConstraint("CK_MenuItems_Price", "[Price] > 0");
+            });
 
             builder.HasKey(m => m.MenuItemId);
 
@@ -34,9 +37,6 @@ namespace RestaurantPOS.Data.Configurations
             // Indexes
             builder.HasIndex(m => m.CategoryId);
             builder.HasIndex(m => new { m.CategoryId, m.IsAvailable });
-
-            // Check constraints
-            builder.HasCheckConstraint("CK_MenuItems_Price", "[Price] > 0");
 
             builder.HasIndex(m => m.IsDeleted);
             

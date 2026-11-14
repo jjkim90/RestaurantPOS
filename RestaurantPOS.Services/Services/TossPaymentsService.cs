@@ -101,7 +101,8 @@ namespace RestaurantPOS.Services.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent);
+                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent)
+                        ?? throw new InvalidOperationException("토스페이먼츠 응답을 해석하지 못했습니다.");
                     _logger.Information("결제 승인 성공 - PaymentKey: {PaymentKey}, Status: {Status}", 
                         paymentKey, paymentResponse.Status);
                     return paymentResponse;
@@ -134,7 +135,8 @@ namespace RestaurantPOS.Services.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent);
+                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent)
+                        ?? throw new InvalidOperationException("토스페이먼츠 응답을 해석하지 못했습니다.");
                     _logger.Information("결제 정보 조회 성공 - PaymentKey: {PaymentKey}, Status: {Status}", 
                         paymentKey, paymentResponse.Status);
                     return paymentResponse;
@@ -177,7 +179,8 @@ namespace RestaurantPOS.Services.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent);
+                    var paymentResponse = JsonConvert.DeserializeObject<PaymentResponseDto>(responseContent)
+                        ?? throw new InvalidOperationException("토스페이먼츠 응답을 해석하지 못했습니다.");
                     _logger.Information("결제 취소 성공 - PaymentKey: {PaymentKey}, Status: {Status}", 
                         paymentKey, paymentResponse.Status);
                     return paymentResponse;

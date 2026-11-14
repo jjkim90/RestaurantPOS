@@ -9,7 +9,7 @@ namespace RestaurantPOS.Core.Interfaces
     {
         // 기존 메서드들
         Task<OrderDTO> CreateOrderAsync(int tableId, OrderItemDTO[] orderItems);
-        Task<OrderDTO> GetActiveOrderByTableIdAsync(int tableId);
+        Task<OrderDTO?> GetActiveOrderByTableIdAsync(int tableId);
         Task UpdateOrderStatusAsync(int orderId, string status);
         Task<OrderDTO> ProcessPaymentAsync(int orderId, string paymentMethod, string? paymentKey = null, string? transactionId = null);
         Task<string> GenerateOrderNumberAsync();

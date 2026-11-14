@@ -12,11 +12,11 @@ namespace RestaurantPOS.WPF.Controls
 {
     public partial class PaymentWebView : System.Windows.Controls.UserControl
     {
-        public event EventHandler<PaymentResultEventArgs> PaymentCompleted;
-        public event EventHandler PaymentCancelled;
+        public event EventHandler<PaymentResultEventArgs>? PaymentCompleted;
+        public event EventHandler? PaymentCancelled;
 
-        private PaymentRequestDto _paymentRequest;
-        private string _clientKey;
+        private PaymentRequestDto? _paymentRequest;
+        private string? _clientKey;
         private bool _isInitialized = false;
         private bool _navigationCancelledIntentionally = false;
 
@@ -161,7 +161,7 @@ namespace RestaurantPOS.WPF.Controls
             }
         }
 
-        private async void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             if (e.IsSuccess)
             {
@@ -201,7 +201,7 @@ namespace RestaurantPOS.WPF.Controls
             }
         }
 
-        private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+        private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
         {
             System.Diagnostics.Debug.WriteLine($"Navigation starting to: {e.Uri}");
             Log.Information("PaymentWebView NavigationStarting - Uri: {Uri}", e.Uri);
@@ -231,8 +231,8 @@ namespace RestaurantPOS.WPF.Controls
                         e.Cancel = true;
                         PaymentCompleted?.Invoke(this, new PaymentResultEventArgs
                         {
-                            PaymentKey = paymentKey,
-                            OrderId = orderId,
+                            PaymentKey = paymentKey ?? string.Empty,
+                            OrderId = orderId ?? string.Empty,
                             Amount = decimal.Parse(amount ?? "0"),
                             IsSuccess = true
                         });
@@ -261,13 +261,17 @@ namespace RestaurantPOS.WPF.Controls
             }
         }
 
-        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             try
             {
                 var message = e.TryGetWebMessageAsString();
                 Log.Information("PaymentWebView WebMessageReceived: {Message}", message);
-                dynamic data = JsonConvert.DeserializeObject(message);
+                dynamic? data = JsonConvert.DeserializeObject(message);
+                if (data == null)
+                {
+                    return;
+                }
                 
                 string action = data.action;
                 
@@ -344,11 +348,11 @@ namespace RestaurantPOS.WPF.Controls
 
     public class PaymentResultEventArgs : EventArgs
     {
-        public string PaymentKey { get; set; }
-        public string OrderId { get; set; }
+        public string PaymentKey { get; set; } = string.Empty;
+        public string OrderId { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public bool IsSuccess { get; set; }
-        public string ErrorCode { get; set; }
-        public string ErrorMessage { get; set; }
+        public string? ErrorCode { get; set; }
+        public string? ErrorMessage { get; set; }
     }
 }

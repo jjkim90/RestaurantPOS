@@ -115,7 +115,7 @@ namespace RestaurantPOS.Services
 
                 return await GetSpaceByIdAsync(spaceId);
             }
-            catch (Exception ex)
+            catch
             {
                 // 오류 발생 시 ChangeTracker 정리
                 _unitOfWork.ClearChangeTracker();
@@ -161,7 +161,7 @@ namespace RestaurantPOS.Services
 
                 return true;
             }
-            catch (Exception ex)
+            catch
             {
                 // 오류 발생 시 ChangeTracker 정리
                 _unitOfWork.ClearChangeTracker();

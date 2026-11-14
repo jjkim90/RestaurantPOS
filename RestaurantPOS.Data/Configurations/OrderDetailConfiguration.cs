@@ -8,7 +8,12 @@ namespace RestaurantPOS.Data.Configurations
     {
         public void Configure(EntityTypeBuilder<OrderDetail> builder)
         {
-            builder.ToTable("OrderDetails");
+            builder.ToTable("OrderDetails", t =>
+            {
+                t.HasCheckConstraint("CK_OrderDetails_Quantity", "[Quantity] > 0");
+                t.HasCheckConstraint("CK_OrderDetails_UnitPrice", "[UnitPrice] > 0");
+                t.HasCheckConstraint("CK_OrderDetails_SubTotal", "[SubTotal] > 0");
+            });
 
             builder.HasKey(od => od.OrderDetailId);
 
@@ -48,11 +53,6 @@ namespace RestaurantPOS.Data.Configurations
             // Indexes
             builder.HasIndex(od => od.OrderId);
             builder.HasIndex(od => od.MenuItemId);
-
-            // Check constraints
-            builder.HasCheckConstraint("CK_OrderDetails_Quantity", "[Quantity] > 0");
-            builder.HasCheckConstraint("CK_OrderDetails_UnitPrice", "[UnitPrice] > 0");
-            builder.HasCheckConstraint("CK_OrderDetails_SubTotal", "[SubTotal] > 0");
         }
     }
 }

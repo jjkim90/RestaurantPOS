@@ -8,7 +8,13 @@ namespace RestaurantPOS.Data.Configurations
     {
         public void Configure(EntityTypeBuilder<Order> builder)
         {
-            builder.ToTable("Orders");
+            builder.ToTable("Orders", t =>
+            {
+                t.HasCheckConstraint("CK_Orders_Status", "[Status] IN ('Pending', 'Completed', 'Cancelled')");
+                t.HasCheckConstraint("CK_Orders_PaymentMethod", "[PaymentMethod] IN ('Cash', 'Card') OR [PaymentMethod] IS NULL");
+                t.HasCheckConstraint("CK_Orders_PaymentDate", "[PaymentDate] >= [OrderDate] OR [PaymentDate] IS NULL");
+                t.HasCheckConstraint("CK_Orders_TotalAmount", "[TotalAmount] >= 0");
+            });
 
             builder.HasKey(o => o.OrderId);
 
@@ -43,16 +49,6 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasIndex(o => o.Status);
             builder.HasIndex(o => o.OrderDate);
             builder.HasIndex(o => new { o.TableId, o.Status });
-
-            // Check constraints
-            builder.HasCheckConstraint("CK_Orders_Status", 
-                "[Status] IN ('Pending', 'Completed', 'Cancelled')");
-            builder.HasCheckConstraint("CK_Orders_PaymentMethod", 
-                "[PaymentMethod] IN ('Cash', 'Card') OR [PaymentMethod] IS NULL");
-            builder.HasCheckConstraint("CK_Orders_PaymentDate", 
-                "[PaymentDate] >= [OrderDate] OR [PaymentDate] IS NULL");
-            builder.HasCheckConstraint("CK_Orders_TotalAmount", 
-                "[TotalAmount] >= 0");
         }
     }
 }

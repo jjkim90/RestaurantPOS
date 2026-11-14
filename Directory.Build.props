@@ -5,4 +5,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <!--
+    CI(GitHub Actions는 CI=true를 설정)에서는 경고를 오류로 다룬다. 로컬 빌드는 더 새로운 SDK가 경고를 추가해도
+    `dotnet run`이 막히지 않게 경고로 둔다. NuGet 취약점 알림(NU190x)은 코드 변경 없이도 생길 수 있어 경고로 남긴다.
+  -->
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
 </Project>

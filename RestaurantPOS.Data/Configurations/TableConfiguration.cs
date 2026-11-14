@@ -8,7 +8,11 @@ namespace RestaurantPOS.Data.Configurations
     {
         public void Configure(EntityTypeBuilder<Table> builder)
         {
-            builder.ToTable("Tables");
+            builder.ToTable("Tables", t =>
+            {
+                t.HasCheckConstraint("CK_Tables_Status", "[TableStatus] IN ('Available', 'Occupied', 'PaymentPending', 'Reserved', 'Cleaning')");
+                t.HasCheckConstraint("CK_Tables_Shape", "[Shape] IN ('Circle', 'Rectangle') OR [Shape] IS NULL");
+            });
 
             builder.HasKey(t => t.TableId);
 
@@ -40,12 +44,6 @@ namespace RestaurantPOS.Data.Configurations
             builder.HasIndex(t => t.SpaceId);
             builder.HasIndex(t => t.TableStatus);
             builder.HasIndex(t => new { t.SpaceId, t.TableStatus });
-
-            // Check constraints
-            builder.HasCheckConstraint("CK_Tables_Status", 
-                "[TableStatus] IN ('Available', 'Occupied', 'PaymentPending', 'Reserved', 'Cleaning')");
-            builder.HasCheckConstraint("CK_Tables_Shape", 
-                "[Shape] IN ('Circle', 'Rectangle') OR [Shape] IS NULL");
         }
     }
 }

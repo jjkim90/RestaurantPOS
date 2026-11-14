@@ -615,6 +615,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         /// <summary>
         /// Leaving with unsent items would silently drop them, so ask first.
         /// </summary>
+        // Prism의 콜백 방식 API라 async void일 수밖에 없으므로 예외를 여기서 모두 처리한다.
         public async void ConfirmNavigationRequest(NavigationContext navigationContext, Action<bool> continuationCallback)
         {
             if (!NewOrderItems.Any())
@@ -623,13 +624,22 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 return;
             }
 
-            var leave = await _dialogService.ConfirmAsync(
-                "주방으로 보내지 않은 메뉴가 있습니다",
-                $"담아 둔 메뉴 {PendingKitchenCount}개가 아직 주방으로 전송되지 않았습니다. 화면을 나가면 담은 메뉴가 사라집니다.",
-                "버리고 나가기",
-                "계속 주문",
-                destructive: true);
-            continuationCallback(leave);
+            try
+            {
+                var leave = await _dialogService.ConfirmAsync(
+                    "주방으로 보내지 않은 메뉴가 있습니다",
+                    $"담아 둔 메뉴 {PendingKitchenCount}개가 아직 주방으로 전송되지 않았습니다. 화면을 나가면 담은 메뉴가 사라집니다.",
+                    "버리고 나가기",
+                    "계속 주문",
+                    destructive: true);
+                continuationCallback(leave);
+            }
+            catch (Exception ex)
+            {
+                // 확인 창을 띄우지 못하면 담은 메뉴를 잃지 않도록 화면에 머문다.
+                Log.Error(ex, "이탈 확인 실패 - TableId: {TableId}", _currentTableId);
+                continuationCallback(false);
+            }
         }
 
         public void OnNavigatedFrom(NavigationContext navigationContext)

@@ -66,12 +66,13 @@ namespace RestaurantPOS.Services
                 .Include(o => o.Table)
                 .Include(o => o.OrderDetails)
                 .ThenInclude(od => od.MenuItem)
-                .FirstOrDefaultAsync(o => o.OrderId == order.OrderId);
+                .FirstOrDefaultAsync(o => o.OrderId == order.OrderId)
+                ?? throw new InvalidOperationException("생성한 주문을 찾을 수 없습니다.");
 
             return createdOrder.ToDto();
         }
 
-        public async Task<OrderDTO> GetActiveOrderByTableIdAsync(int tableId)
+        public async Task<OrderDTO?> GetActiveOrderByTableIdAsync(int tableId)
         {
             var order = await _unitOfWork.OrderRepository.Query()
                 .Include(o => o.Table)
@@ -155,7 +156,8 @@ namespace RestaurantPOS.Services
                     .Include(o => o.OrderDetails)
                     .ThenInclude(od => od.MenuItem)
                     .Include(o => o.PaymentTransactions)
-                    .FirstOrDefaultAsync(o => o.OrderId == orderId);
+                    .FirstOrDefaultAsync(o => o.OrderId == orderId)
+                    ?? throw new InvalidOperationException("결제한 주문을 찾을 수 없습니다.");
 
                 return updatedOrder.ToDto();
             }
@@ -319,9 +321,10 @@ namespace RestaurantPOS.Services
                 .Include(o => o.OrderDetails)
                 .ThenInclude(od => od.MenuItem)
                 .IgnoreQueryFilters() // 삭제된 메뉴 정보도 포함하여 과거 주문 조회 가능
-                .FirstOrDefaultAsync(o => o.OrderId == orderId);
+                .FirstOrDefaultAsync(o => o.OrderId == orderId)
+                ?? throw new InvalidOperationException($"주문 {orderId}을(를) 찾을 수 없습니다.");
 
-            return order != null ? order.ToDto() : null;
+            return order.ToDto();
         }
 
         public async Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId)
@@ -492,7 +495,8 @@ namespace RestaurantPOS.Services
 
                 // 해당 주문의 모든 결제가 취소되었는지 확인
                 // (방금 취소한 건은 아직 저장 전이라 DB에는 완료로 남아 있으므로 빼고 센다)
-                var order = await _unitOfWork.OrderRepository.GetByIdAsync(transaction.OrderId);
+                var order = await _unitOfWork.OrderRepository.GetByIdAsync(transaction.OrderId)
+                    ?? throw new InvalidOperationException($"주문 {transaction.OrderId}을(를) 찾을 수 없습니다.");
                 var remainingPayments = await _unitOfWork.PaymentTransactionRepository.Query()
                     .Where(pt => pt.OrderId == transaction.OrderId && pt.Status == "Completed"
                                  && pt.PaymentTransactionId != paymentTransactionId)
@@ -558,7 +562,8 @@ namespace RestaurantPOS.Services
                 await _unitOfWork.PaymentTransactionRepository.AddAsync(newTransaction);
 
                 // 주문 상태 확인 및 업데이트
-                var order = await _unitOfWork.OrderRepository.GetByIdAsync(cancelledTransaction.OrderId);
+                var order = await _unitOfWork.OrderRepository.GetByIdAsync(cancelledTransaction.OrderId)
+                    ?? throw new InvalidOperationException($"주문 {cancelledTransaction.OrderId}을(를) 찾을 수 없습니다.");
                 if (order.Status == "Cancelled")
                 {
                     // 전체 취소된 주문이 재결제되면 다시 완료 상태로

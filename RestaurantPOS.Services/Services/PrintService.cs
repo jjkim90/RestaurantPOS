@@ -71,7 +71,7 @@ namespace RestaurantPOS.Services
                 OrderId = paymentHistory.OrderId,
                 OrderNumber = paymentHistory.OrderNumber,
                 TableId = paymentHistory.TableId,
-                TableName = paymentHistory.TableName,
+                TableName = paymentHistory.TableName ?? string.Empty,
                 OrderDate = paymentHistory.OrderDate,
                 TotalAmount = paymentHistory.TotalAmount,
                 Status = paymentHistory.OrderStatus,
@@ -147,7 +147,7 @@ namespace RestaurantPOS.Services
             printDialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, jobName);
         }
 
-        private FlowDocument CreateReceiptDocument(OrderDTO order, bool isReprint = false, List<PaymentTransactionDTO> paymentTransactions = null)
+        private FlowDocument CreateReceiptDocument(OrderDTO order, bool isReprint = false, List<PaymentTransactionDTO>? paymentTransactions = null)
         {
             var document = new FlowDocument
             {

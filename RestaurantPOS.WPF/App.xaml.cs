@@ -55,7 +55,6 @@ namespace RestaurantPOS.WPF
                 }
                 
                 var mainWindow = Container.Resolve<MainWindow>();
-                System.Diagnostics.Debug.WriteLine($"MainWindow 생성 완료: {mainWindow != null}");
                 
                 mainWindow.Show();
                 System.Diagnostics.Debug.WriteLine("MainWindow.Show() 호출 완료");
