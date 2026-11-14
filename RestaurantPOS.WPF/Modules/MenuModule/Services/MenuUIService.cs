@@ -45,12 +45,20 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.Services
 
         public Task<bool> ShowDeleteConfirmationAsync(string itemName, string itemType = "항목")
         {
+            var particle = ObjectParticle(itemType);
             return _dialogService.ConfirmAsync(
-                $"{itemType}을(를) 삭제할까요?",
-                $"'{itemName}' {itemType}을(를) 삭제합니다. 이미 결제된 주문 기록에는 영향을 주지 않습니다.",
+                $"{itemType}{particle} 삭제할까요?",
+                $"'{itemName}' {itemType}{particle} 삭제합니다. 이미 결제된 주문 기록에는 영향을 주지 않습니다.",
                 "삭제",
                 "취소",
                 destructive: true);
+        }
+
+        /// <summary>정해진 단어(카테고리, 메뉴 등) 뒤의 목적격 조사. 마지막 글자에 받침이 있으면 "을", 없으면 "를".</summary>
+        private static string ObjectParticle(string word)
+        {
+            var last = word.Length > 0 ? word[^1] : ' ';
+            return last is >= '가' and <= '힣' && (last - '가') % 28 != 0 ? "을" : "를";
         }
     }
 }
