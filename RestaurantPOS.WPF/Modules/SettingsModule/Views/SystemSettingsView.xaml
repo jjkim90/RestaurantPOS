@@ -73,6 +73,24 @@
                 </DockPanel>
             </Border>
 
+            <!-- Demo data -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PosButtonDangerOutline}"
+                            Command="{Binding ResetDemoDataCommand}" AutomationProperties.Name="데모 데이터로 초기화">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowReset24" FontSize="18" />
+                            <TextBlock Margin="6,0,0,0" Text="데모 데이터로 초기화" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="데모 데이터" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                                   Text="주문·결제 내역과 메뉴·테이블 설정을 지우고, 영업 중인 매장 예시(진행 중 주문, 최근 결제)로 다시 채웁니다." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- About -->
             <Border Style="{StaticResource PosCard}" Padding="24,20">
                 <StackPanel>
@@ -85,11 +103,18 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="32" />
                             <RowDefinition Height="32" />
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="32" />
                         </Grid.RowDefinitions>
                         <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="버전" />
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding AppVersion}" />
                         <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="런타임" />
                         <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding RuntimeVersion}" />
+                        <TextBlock Grid.Row="2" VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="데이터베이스" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}"
+                                   Text="{Binding DatabaseDescription}" ToolTip="{Binding DatabaseDescription}" />
+                        <TextBlock Grid.Row="3" VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="카드 결제" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding PaymentDescription}" />
                     </Grid>
                 </StackPanel>
             </Border>

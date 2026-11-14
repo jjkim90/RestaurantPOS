@@ -13,6 +13,7 @@ using RestaurantPOS.Data.Seeders;
 using RestaurantPOS.Services;
 using RestaurantPOS.Services.Services;
 using RestaurantPOS.WPF.Infrastructure;
+using RestaurantPOS.WPF.Infrastructure.Data;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
 using RestaurantPOS.WPF.Infrastructure.Preferences;
@@ -131,6 +132,7 @@ namespace RestaurantPOS.WPF
 
             // Seeder 등록
             containerRegistry.RegisterScoped<DatabaseSeeder>();
+            containerRegistry.RegisterSingleton<IDemoDataService, DemoDataService>();
 
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();

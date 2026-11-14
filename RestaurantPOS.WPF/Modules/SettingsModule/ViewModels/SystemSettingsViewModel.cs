@@ -1,32 +1,71 @@
 using System.Reflection;
 using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.Data.Context;
+using RestaurantPOS.WPF.Infrastructure.Data;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Infrastructure.Payments;
 using RestaurantPOS.WPF.Infrastructure.Preferences;
 using RestaurantPOS.WPF.Infrastructure.Theming;
+using Serilog;
 
 namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
 {
-    /// <summary>System settings: screen theme, print mode and app information.</summary>
+    /// <summary>System settings: screen theme, print mode, demo data and app information.</summary>
     public class SystemSettingsViewModel : BindableBase, INavigationAware
     {
         private readonly IThemeService _themeService;
         private readonly IUserPreferences _preferences;
         private readonly IToastService _toastService;
         private readonly IPrintService _printService;
+        private readonly IAppDialogService _dialogService;
+        private readonly IDemoDataService _demoDataService;
+        private readonly IRegionManager _regionManager;
+        private bool _isResetting;
 
-        public SystemSettingsViewModel(IThemeService themeService, IUserPreferences preferences, IToastService toastService, IPrintService printService)
+        public SystemSettingsViewModel(
+            IThemeService themeService,
+            IUserPreferences preferences,
+            IToastService toastService,
+            IPrintService printService,
+            IAppDialogService dialogService,
+            IDemoDataService demoDataService,
+            IRegionManager regionManager,
+            DatabaseTarget database,
+            ICardPaymentUi cardPayment)
         {
             _themeService = themeService;
             _preferences = preferences;
             _toastService = toastService;
             _printService = printService;
+            _dialogService = dialogService;
+            _demoDataService = demoDataService;
+            _regionManager = regionManager;
+            DatabaseDescription = $"{(database.IsSqlite ? "SQLite" : "SQL Server")} · {database.Location}";
+            PaymentDescription = cardPayment.IsDemo ? "데모 결제 (실제 승인 없음)" : cardPayment.ProviderName;
             SelectThemeCommand = new DelegateCommand<string>(OnSelectTheme);
             SelectPrintModeCommand = new DelegateCommand<string>(OnSelectPrintMode);
+            ResetDemoDataCommand = new DelegateCommand(async () => await ResetDemoDataAsync(), () => !IsResetting);
         }
 
         public DelegateCommand<string> SelectThemeCommand { get; }
         public DelegateCommand<string> SelectPrintModeCommand { get; }
+        public DelegateCommand ResetDemoDataCommand { get; }
+
+        public bool IsResetting
+        {
+            get => _isResetting;
+            private set
+            {
+                if (SetProperty(ref _isResetting, value))
+                {
+                    ResetDemoDataCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        public string DatabaseDescription { get; }
+        public string PaymentDescription { get; }
 
         public bool IsLightTheme => _themeService.Current == AppTheme.Light;
         public bool IsDarkTheme => _themeService.Current == AppTheme.Dark;
@@ -70,6 +109,37 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
                 PrintMode.Off => "영수증과 주방 주문서를 출력하지 않습니다.",
                 _ => "영수증과 주방 주문서를 화면 미리보기로 보여 줍니다."
             }, ToastKind.Info);
+        }
+
+        private async Task ResetDemoDataAsync()
+        {
+            var confirmed = await _dialogService.ConfirmAsync(
+                "데모 데이터로 초기화할까요?",
+                "주문·결제 내역과 메뉴·테이블 설정을 모두 지우고 예시 데이터로 다시 채웁니다. 지운 데이터는 되돌릴 수 없습니다.",
+                "초기화",
+                "취소",
+                destructive: true);
+            if (!confirmed)
+            {
+                return;
+            }
+
+            IsResetting = true;
+            try
+            {
+                await _demoDataService.ResetAsync();
+                _toastService.Show("데모 데이터로 초기화했습니다.", ToastKind.Success);
+                _regionManager.RequestNavigate("MainRegion", "TableManagementView");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "데모 데이터 초기화 실패");
+                await _dialogService.AlertAsync("초기화하지 못했습니다", ex.GetBaseException().Message, DialogTone.Danger);
+            }
+            finally
+            {
+                IsResetting = false;
+            }
         }
 
         private void RaisePrintModeChanged()
