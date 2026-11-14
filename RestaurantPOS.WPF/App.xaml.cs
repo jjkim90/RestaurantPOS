@@ -16,6 +16,8 @@ using RestaurantPOS.Services.Services;
 using RestaurantPOS.Services.Mappings;
 using RestaurantPOS.WPF.Infrastructure;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Infrastructure.Payments;
+using RestaurantPOS.WPF.Modules.OrderModule.Services;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
 using RestaurantPOS.WPF.Modules.OrderModule;
@@ -119,6 +121,7 @@ namespace RestaurantPOS.WPF
             containerRegistry.RegisterSingleton<ShellViewModel>();
             containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
             containerRegistry.RegisterSingleton<IToastService, ToastService>();
+            containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
 
             // Memory Cache 등록
             containerRegistry.RegisterSingleton<IMemoryCache>(() => new MemoryCache(new MemoryCacheOptions()));

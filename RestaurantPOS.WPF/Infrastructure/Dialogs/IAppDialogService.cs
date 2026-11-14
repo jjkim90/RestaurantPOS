@@ -43,6 +43,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Dialogs
         event EventHandler<DialogCloseRequestedEventArgs>? CloseRequested;
     }
 
+    /// <summary>Lets a dialog refuse Esc while it is busy (e.g. a card payment in progress).</summary>
+    public interface IDialogGuard
+    {
+        bool CanCancel { get; }
+    }
+
     public sealed class DialogCloseRequestedEventArgs : EventArgs
     {
         public DialogCloseRequestedEventArgs(object? result)

@@ -61,7 +61,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             MenuItemClickCommand = new DelegateCommand<MenuItemViewModel>(OnMenuItemClick);
             RemoveOrderItemCommand = new DelegateCommand<OrderItemViewModel>(OnRemoveOrderItem);
             ConfirmOrderCommand = new DelegateCommand(async () => await ConfirmOrderAsync(), CanConfirmOrder);
-            PaymentCommand = new DelegateCommand(OnPayment, CanPayment);
+            PaymentCommand = new DelegateCommand(async () => await PayAsync(), CanPayment);
             IncreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnIncreaseQuantity);
             DecreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnDecreaseQuantity);
         }
@@ -337,116 +337,111 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             }
         }
 
-        private async void OnPayment()
+        /// <summary>
+        /// Sends unsent items first (after asking), then opens the in-app payment overlay. On success the
+        /// order, table and payment history are updated together by OrderService.ProcessPaymentAsync.
+        /// </summary>
+        private async Task PayAsync()
         {
+            if (IsBusy)
+            {
+                return;
+            }
+
             try
             {
-                // 새 주문 항목이 있으면 먼저 확정
                 if (NewOrderItems.Any())
                 {
-                    var result = System.Windows.MessageBox.Show(
-                        "확정되지 않은 주문이 있습니다. 먼저 주문을 확정하시겠습니까?",
-                        "주문 확정",
-                        System.Windows.MessageBoxButton.YesNo,
-                        System.Windows.MessageBoxImage.Question);
-
-                    if (result == System.Windows.MessageBoxResult.Yes)
+                    var sendFirst = await _dialogService.ConfirmAsync(
+                        "주방으로 보내지 않은 메뉴가 있습니다",
+                        $"담은 메뉴 {PendingKitchenCount}개를 먼저 주방으로 보내고 결제할까요?",
+                        "보내고 결제",
+                        "취소");
+                    if (!sendFirst || !await ConfirmOrderAsync())
                     {
-                        await ConfirmOrderAsync();
                         return;
                     }
                 }
 
-                // 결제할 주문이 없는지 확인
                 if (_currentOrderId == 0 || !ExistingOrderItems.Any())
                 {
-                    System.Windows.MessageBox.Show("결제할 주문이 없습니다.", "알림",
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                    await _dialogService.AlertAsync("결제할 주문이 없습니다", "메뉴를 담고 주문을 확정한 뒤 결제하세요.", DialogTone.Warning);
                     return;
                 }
 
-                // 최신 주문 정보 조회
-                var currentOrder = await _orderService.GetOrderWithDetailsAsync(_currentOrderId);
+                OrderDTO? currentOrder;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    currentOrder = await _orderService.GetOrderWithDetailsAsync(_currentOrderId);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
                 if (currentOrder == null)
                 {
-                    System.Windows.MessageBox.Show("주문 정보를 찾을 수 없습니다.", "오류",
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    await _dialogService.AlertAsync("주문 정보를 찾을 수 없습니다", "테이블 화면에서 다시 열어 주세요.", DialogTone.Danger);
                     return;
                 }
 
-                // 결제 다이얼로그 표시
                 var paymentViewModel = _containerProvider.Resolve<PaymentViewModel>();
                 paymentViewModel.Order = currentOrder;
-                var paymentDialog = new PaymentDialog { DataContext = paymentViewModel };
-
-                bool paymentProcessed = false;
-                string paymentMethod = "";
-                string? paymentKey = null;
-                string? transactionId = null;
-
-                paymentViewModel.PaymentCompleted += (s, args) =>
+                var outcome = await _dialogService.ShowAsync(new PaymentDialogView { DataContext = paymentViewModel }) as PaymentOutcome;
+                if (outcome is null)
                 {
-                    if (args.IsSuccess)
-                    {
-                        paymentProcessed = true;
-                        paymentMethod = args.PaymentMethod;
-                        paymentKey = args.PaymentKey;
-                        transactionId = args.TransactionId;
-                    }
-                    paymentDialog.Close();
-                };
-
-                paymentViewModel.PaymentCancelled += (s, e) =>
-                {
-                    paymentDialog.Close();
-                };
-
-                paymentDialog.ShowDialog();
-
-                if (paymentProcessed)
-                {
-                    Log.Information("결제 완료 이벤트 수신 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}, PaymentKey: {PaymentKey}, TransactionId: {TransactionId}",
-                        _currentOrderId, paymentMethod, paymentKey, transactionId);
-
-                    // 결제 처리
-                    var completedOrder = await _orderService.ProcessPaymentAsync(_currentOrderId, paymentMethod, paymentKey, transactionId);
-
-                    // UI 초기화
-                    ExistingOrderItems.Clear();
-                    NewOrderItems.Clear();
-                    UpdateTotalAmount();
-                    _currentOrderId = 0;
-
-                    System.Windows.MessageBox.Show(
-                        $"주문번호 {completedOrder.OrderNumber}의 결제가 완료되었습니다.\n결제방법: {paymentMethod}",
-                        "결제 완료",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Information);
-
-                    // 영수증 출력
-                    var printResult = await _printService.PrintReceiptAsync(completedOrder);
-                    if (!printResult)
-                    {
-                        var retryResult = System.Windows.MessageBox.Show(
-                            "영수증 출력에 실패했습니다. 다시 시도하시겠습니까?",
-                            "출력 실패",
-                            System.Windows.MessageBoxButton.YesNo,
-                            System.Windows.MessageBoxImage.Warning);
-
-                        if (retryResult == System.Windows.MessageBoxResult.Yes)
-                        {
-                            await _printService.PrintReceiptAsync(completedOrder);
-                        }
-                    }
-
-                    NavigateToTables();
+                    return;
                 }
+
+                IsBusy = true;
+                Log.Information("결제 완료 - OrderId: {OrderId}, Method: {Method}, PaymentKey: {PaymentKey}, TransactionId: {TransactionId}",
+                    _currentOrderId, outcome.Method, outcome.PaymentKey, outcome.TransactionId);
+
+                OrderDTO completedOrder;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    completedOrder = await _orderService.ProcessPaymentAsync(_currentOrderId, outcome.Method, outcome.PaymentKey, outcome.TransactionId);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                ExistingOrderItems.Clear();
+                NewOrderItems.Clear();
+                UpdateTotalAmount();
+                _currentOrderId = 0;
+
+                var paidText = outcome.Method == "Cash"
+                    ? $"현금 {outcome.Amount:N0}원 결제를 마쳤습니다." + (outcome.Change > 0 ? $" 거스름돈 {outcome.Change:N0}원" : string.Empty)
+                    : $"카드 {outcome.Amount:N0}원 결제를 마쳤습니다.";
+                _toastService.Show(paidText, ToastKind.Success, TimeSpan.FromSeconds(4));
+
+                if (!await _printService.PrintReceiptAsync(completedOrder))
+                {
+                    var retry = await _dialogService.ConfirmAsync(
+                        "영수증을 출력하지 못했습니다",
+                        "프린터 연결을 확인한 뒤 다시 출력할까요? 결제는 이미 완료되었습니다.",
+                        "다시 출력",
+                        "건너뛰기");
+                    if (retry)
+                    {
+                        await _printService.PrintReceiptAsync(completedOrder);
+                    }
+                }
+
+                NavigateToTables();
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "결제 처리 중 오류 - CurrentOrderId: {OrderId}", _currentOrderId);
-                System.Windows.MessageBox.Show($"결제 처리 중 오류가 발생했습니다: {ex.Message}", "오류",
-                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                await _dialogService.AlertAsync("결제를 처리하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+            finally
+            {
+                IsBusy = false;
             }
         }
 

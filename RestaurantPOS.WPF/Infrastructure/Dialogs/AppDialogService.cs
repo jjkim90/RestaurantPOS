@@ -46,6 +46,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Dialogs
                 return false;
             }
 
+            var guard = top.Content as IDialogGuard ?? (top.Content as FrameworkElement)?.DataContext as IDialogGuard;
+            if (guard is { CanCancel: false })
+            {
+                return true;
+            }
+
             Close(top, null);
             return true;
         }
