@@ -57,11 +57,32 @@ namespace RestaurantPOS.WPF
             }
             catch (Exception ex)
             {
+                // 셸을 만들지 못했으니 앱 다이얼로그 계층도 없다. 최소한의 창으로 원인을 알리고 종료한다.
                 Log.Fatal(ex, "CreateShell에서 오류 발생");
-                System.Windows.MessageBox.Show($"프로그램 시작 중 오류가 발생했습니다.\n\nCreateShell: {ex.Message}\n\n상세: {ex.InnerException?.Message}", 
-                    "시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowStartupFailure(ex);
                 throw;
             }
+        }
+
+        private static void ShowStartupFailure(Exception ex)
+        {
+            var detail = ex.InnerException != null ? $"{ex.Message}\n{ex.InnerException.Message}" : ex.Message;
+            var window = new Window
+            {
+                Title = "RestaurantPOS",
+                Width = 520,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize,
+                Content = new System.Windows.Controls.TextBlock
+                {
+                    Margin = new Thickness(24),
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 15,
+                    Text = $"프로그램을 시작하지 못했습니다.\n\n{detail}\n\n로그 폴더(logs)의 기록을 확인하세요."
+                }
+            };
+            window.ShowDialog();
         }
 
         protected override void ConfigureModuleCatalog(IModuleCatalog moduleCatalog)
@@ -232,18 +253,6 @@ namespace RestaurantPOS.WPF
                     }
                 }
                 
-                // DevExpress Grid 컨트롤 사전 로딩 (백그라운드에서)
-                Task.Run(() =>
-                {
-                    try
-                    {
-                        // DevExpress Grid 관련 DLL 강제 로드
-                        var gridType = typeof(DevExpress.Xpf.Grid.GridControl);
-                        var imagesType = typeof(DevExpress.Images.ImageResourceCache);
-                        System.Diagnostics.Debug.WriteLine($"DevExpress Grid preloaded: {gridType.Name}");
-                    }
-                    catch { }
-                });
 
                 // 초기 화면으로 TableManagementView 표시 (Prism Navigation 사용)
                 var regionManager = Container.Resolve<Prism.Regions.IRegionManager>();
@@ -254,9 +263,13 @@ namespace RestaurantPOS.WPF
             }
             catch (Exception ex)
             {
+                // 셸은 떠 있으므로 앱 다이얼로그로 원인을 보여 준 뒤 종료한다.
                 Log.Fatal(ex, "애플리케이션 초기화 중 오류가 발생했습니다.");
-                System.Windows.MessageBox.Show($"애플리케이션 시작 중 오류가 발생했습니다.\n{ex.Message}", 
-                    "오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                await Container.Resolve<IAppDialogService>().AlertAsync(
+                    "데이터를 준비하지 못했습니다",
+                    $"데이터베이스를 열거나 초기 데이터를 만드는 중 오류가 났습니다.\n{ex.Message}\n\n설정 파일(appsettings.json)의 데이터베이스 항목을 확인하세요. 확인을 누르면 종료합니다.",
+                    DialogTone.Danger,
+                    "종료");
                 Current.Shutdown();
             }
         }
