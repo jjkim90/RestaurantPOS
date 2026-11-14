@@ -491,9 +491,11 @@ namespace RestaurantPOS.Services
                 _unitOfWork.PaymentTransactionRepository.Update(transaction);
 
                 // 해당 주문의 모든 결제가 취소되었는지 확인
+                // (방금 취소한 건은 아직 저장 전이라 DB에는 완료로 남아 있으므로 빼고 센다)
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(transaction.OrderId);
                 var remainingPayments = await _unitOfWork.PaymentTransactionRepository.Query()
-                    .Where(pt => pt.OrderId == transaction.OrderId && pt.Status == "Completed")
+                    .Where(pt => pt.OrderId == transaction.OrderId && pt.Status == "Completed"
+                                 && pt.PaymentTransactionId != paymentTransactionId)
                     .AnyAsync();
 
                 if (!remainingPayments)
