@@ -1,355 +1,437 @@
-using Prism.Commands;
-using Prism.Mvvm;
-using Prism.Regions;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
-using RestaurantPOS.WPF.Modules.PaymentHistoryModule.Views;
-using System;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Modules.OrderModule.ViewModels;
+using RestaurantPOS.WPF.Modules.OrderModule.Views;
+using Serilog;
 using System.Collections.ObjectModel;
-using System.Threading.Tasks;
-using System.Windows.Input;
+using System.Globalization;
 
 namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 {
+    public enum HistoryPeriod
+    {
+        Today,
+        Yesterday,
+        ThisWeek,
+        Custom
+    }
+
+    /// <summary>
+    /// Payment history: period/method filters, sync-failure view, receipt reprint, cancel and re-payment.
+    /// </summary>
     public class PaymentHistoryViewModel : BindableBase, INavigationAware
     {
+        private static readonly CultureInfo Korean = new("ko-KR");
+
         private readonly IPaymentHistoryService _paymentHistoryService;
-        private readonly IRegionManager _regionManager;
         private readonly IOrderService _orderService;
         private readonly IPrintService _printService;
-        private readonly ITossPaymentsService? _tossPaymentsService;
+        private readonly IPaymentSyncService _paymentSyncService;
+        private readonly IAppDialogService _dialogService;
+        private readonly IToastService _toastService;
+        private readonly IContainerProvider _containerProvider;
 
-        #region Properties
-        private ObservableCollection<PaymentHistoryDTO> _orders;
-        public ObservableCollection<PaymentHistoryDTO> Orders
-        {
-            get { return _orders; }
-            set { SetProperty(ref _orders, value); }
-        }
-
-        private PaymentHistoryDTO _selectedOrder;
-        public PaymentHistoryDTO SelectedOrder
-        {
-            get { return _selectedOrder; }
-            set 
-            { 
-                SetProperty(ref _selectedOrder, value);
-                RaisePropertyChanged(nameof(IsOrderSelected));
-            }
-        }
-
-        public bool IsOrderSelected => SelectedOrder != null;
-
+        private PaymentHistoryRow? _selectedRow;
+        private HistoryPeriod _period = HistoryPeriod.Today;
         private DateTime _startDate = DateTime.Today;
-        public DateTime StartDate
-        {
-            get { return _startDate; }
-            set { SetProperty(ref _startDate, value); }
-        }
-
         private DateTime _endDate = DateTime.Today;
-        public DateTime EndDate
-        {
-            get { return _endDate; }
-            set { SetProperty(ref _endDate, value); }
-        }
-
-        private bool _isLoading;
-        public bool IsLoading
-        {
-            get { return _isLoading; }
-            set { SetProperty(ref _isLoading, value); }
-        }
-
-        private string _statusMessage;
-        public string StatusMessage
-        {
-            get { return _statusMessage; }
-            set { SetProperty(ref _statusMessage, value); }
-        }
-
-        private ObservableCollection<string> _paymentMethodOptions;
-        public ObservableCollection<string> PaymentMethodOptions
-        {
-            get { return _paymentMethodOptions; }
-            set { SetProperty(ref _paymentMethodOptions, value); }
-        }
-
-        private string _selectedPaymentMethod = "전체";
-        public string SelectedPaymentMethod
-        {
-            get { return _selectedPaymentMethod; }
-            set { SetProperty(ref _selectedPaymentMethod, value); }
-        }
-
+        private string _methodFilter = "전체";
         private bool _showOnlySyncFailed;
-        public bool ShowOnlySyncFailed
-        {
-            get { return _showOnlySyncFailed; }
-            set { SetProperty(ref _showOnlySyncFailed, value); }
-        }
-        #endregion
-
-        #region Commands
-        public ICommand SearchCommand { get; }
-        public ICommand RefreshCommand { get; }
-        public ICommand BackCommand { get; }
-        public ICommand ReprintReceiptCommand { get; }
-        public ICommand CancelPaymentCommand { get; }
-        public ICommand RetryPaymentCommand { get; }
-        public ICommand RetrySyncCommand { get; }
-        #endregion
+        private int _failedSyncCount;
+        private bool _isLoading;
 
         public PaymentHistoryViewModel(
             IPaymentHistoryService paymentHistoryService,
-            IRegionManager regionManager,
             IOrderService orderService,
             IPrintService printService,
-            ITossPaymentsService? tossPaymentsService = null)
+            IPaymentSyncService paymentSyncService,
+            IAppDialogService dialogService,
+            IToastService toastService,
+            IContainerProvider containerProvider)
         {
             _paymentHistoryService = paymentHistoryService;
-            _regionManager = regionManager;
             _orderService = orderService;
             _printService = printService;
-            _tossPaymentsService = tossPaymentsService;
+            _paymentSyncService = paymentSyncService;
+            _dialogService = dialogService;
+            _toastService = toastService;
+            _containerProvider = containerProvider;
 
-            Orders = new ObservableCollection<PaymentHistoryDTO>();
-            PaymentMethodOptions = new ObservableCollection<string> { "전체", "현금", "카드" };
-
-            // Commands
-            SearchCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
-            RefreshCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
-            BackCommand = new DelegateCommand(() => 
+            SelectPeriodCommand = new DelegateCommand<string>(async p => await OnSelectPeriodAsync(p));
+            SelectMethodCommand = new DelegateCommand<string>(async m => await OnSelectMethodAsync(m));
+            ToggleSyncFailedCommand = new DelegateCommand(async () =>
             {
-                _regionManager.RequestNavigate("MainRegion", "TableManagementView");
+                ShowOnlySyncFailed = !ShowOnlySyncFailed;
+                await LoadPaymentHistoryAsync();
             });
-            
-            ReprintReceiptCommand = new DelegateCommand<PaymentHistoryDTO>(async (order) => await ReprintReceiptAsync(order));
-            CancelPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async (payment) => await CancelPaymentAsync(payment));
-            RetryPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async (payment) => await RetryPaymentAsync(payment));
-            RetrySyncCommand = new DelegateCommand<PaymentTransactionDTO>(async (payment) => await RetrySyncAsync(payment));
+            SearchCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
+            ReprintReceiptCommand = new DelegateCommand(async () => await ReprintReceiptAsync());
+            CancelPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await CancelPaymentAsync(p));
+            RetryPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetryPaymentAsync(p));
+            RetrySyncCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetrySyncAsync(p));
         }
 
-        private async Task LoadPaymentHistoryAsync()
+        #region Properties
+        public ObservableCollection<PaymentHistoryRow> Orders { get; } = new();
+
+        public PaymentHistoryRow? SelectedRow
         {
+            get => _selectedRow;
+            set
+            {
+                if (SetProperty(ref _selectedRow, value))
+                {
+                    RaisePropertyChanged(nameof(SelectedOrder));
+                    RaisePropertyChanged(nameof(IsOrderSelected));
+                }
+            }
+        }
+
+        public PaymentHistoryDTO? SelectedOrder => SelectedRow?.Order;
+        public bool IsOrderSelected => SelectedRow != null;
+
+        public HistoryPeriod Period
+        {
+            get => _period;
+            private set
+            {
+                if (SetProperty(ref _period, value))
+                {
+                    RaisePropertyChanged(nameof(IsCustomPeriod));
+                    RaisePropertyChanged(nameof(PeriodText));
+                }
+            }
+        }
+
+        public bool IsCustomPeriod => Period == HistoryPeriod.Custom;
+
+        public DateTime StartDate
+        {
+            get => _startDate;
+            set
+            {
+                SetProperty(ref _startDate, value);
+                RaisePropertyChanged(nameof(PeriodText));
+            }
+        }
+
+        public DateTime EndDate
+        {
+            get => _endDate;
+            set
+            {
+                SetProperty(ref _endDate, value);
+                RaisePropertyChanged(nameof(PeriodText));
+            }
+        }
+
+        public string PeriodText => StartDate.Date == EndDate.Date
+            ? StartDate.ToString("M월 d일 (ddd)", Korean)
+            : $"{StartDate.ToString("M월 d일", Korean)} ~ {EndDate.ToString("M월 d일", Korean)}";
+
+        public string MethodFilter
+        {
+            get => _methodFilter;
+            private set => SetProperty(ref _methodFilter, value);
+        }
+
+        public bool ShowOnlySyncFailed
+        {
+            get => _showOnlySyncFailed;
+            set => SetProperty(ref _showOnlySyncFailed, value);
+        }
+
+        public int FailedSyncCount
+        {
+            get => _failedSyncCount;
+            private set
+            {
+                SetProperty(ref _failedSyncCount, value);
+                RaisePropertyChanged(nameof(HasFailedSync));
+            }
+        }
+
+        public bool HasFailedSync => FailedSyncCount > 0;
+
+        public bool IsLoading
+        {
+            get => _isLoading;
+            private set => SetProperty(ref _isLoading, value);
+        }
+
+        public int ResultCount => Orders.Count;
+        public decimal ResultPaidTotal => Orders.Sum(o => o.Order.PaidAmount);
+        public bool HasNoResults => !IsLoading && Orders.Count == 0;
+        #endregion
+
+        #region Commands
+        public DelegateCommand<string> SelectPeriodCommand { get; }
+        public DelegateCommand<string> SelectMethodCommand { get; }
+        public DelegateCommand ToggleSyncFailedCommand { get; }
+        public DelegateCommand SearchCommand { get; }
+        public DelegateCommand ReprintReceiptCommand { get; }
+        public DelegateCommand<PaymentTransactionDTO> CancelPaymentCommand { get; }
+        public DelegateCommand<PaymentTransactionDTO> RetryPaymentCommand { get; }
+        public DelegateCommand<PaymentTransactionDTO> RetrySyncCommand { get; }
+        #endregion
+
+        private async Task OnSelectPeriodAsync(string? periodName)
+        {
+            if (!Enum.TryParse<HistoryPeriod>(periodName, out var period))
+            {
+                return;
+            }
+
+            Period = period;
+            var today = DateTime.Today;
+            switch (period)
+            {
+                case HistoryPeriod.Today:
+                    StartDate = today;
+                    EndDate = today;
+                    break;
+                case HistoryPeriod.Yesterday:
+                    StartDate = today.AddDays(-1);
+                    EndDate = today.AddDays(-1);
+                    break;
+                case HistoryPeriod.ThisWeek:
+                    var offset = ((int)today.DayOfWeek + 6) % 7; // 월요일 시작
+                    StartDate = today.AddDays(-offset);
+                    EndDate = today;
+                    break;
+                case HistoryPeriod.Custom:
+                    return; // 날짜를 고른 뒤 조회 버튼으로 검색
+            }
+
+            await LoadPaymentHistoryAsync();
+        }
+
+        private async Task OnSelectMethodAsync(string? method)
+        {
+            MethodFilter = string.IsNullOrEmpty(method) ? "전체" : method;
+            await LoadPaymentHistoryAsync();
+        }
+
+        private async Task LoadPaymentHistoryAsync(int? keepOrderId = null)
+        {
+            var selectedId = keepOrderId ?? SelectedRow?.Order.OrderId;
+            IsLoading = true;
             try
             {
-                IsLoading = true;
-                StatusMessage = "결제 내역을 불러오는 중...";
-
                 var filter = new PaymentHistoryFilterDTO
                 {
-                    StartDate = StartDate,
-                    EndDate = EndDate.AddDays(1).AddSeconds(-1), // 끝날짜의 23:59:59
-                    PaymentMethod = SelectedPaymentMethod == "전체" ? null : SelectedPaymentMethod,
+                    StartDate = StartDate.Date,
+                    EndDate = EndDate.Date.AddDays(1).AddSeconds(-1),
+                    PaymentMethod = MethodFilter switch
+                    {
+                        "현금" => "Cash",
+                        "카드" => "Card",
+                        _ => null
+                    },
                     ShowOnlySyncFailed = ShowOnlySyncFailed,
-                    PageSize = 100
+                    PageSize = 200
                 };
 
-                var (items, totalCount) = await _paymentHistoryService.GetPaymentHistoryAsync(filter);
+                var (items, _) = await _paymentHistoryService.GetPaymentHistoryAsync(filter);
+                FailedSyncCount = await _paymentSyncService.GetFailedTransactionCountAsync();
 
                 Orders.Clear();
-                foreach (var item in items)
+                foreach (var item in items.OrderByDescending(i => i.OrderDate))
                 {
-                    Orders.Add(item);
+                    Orders.Add(new PaymentHistoryRow(item, StartDate.Date != EndDate.Date));
                 }
 
-                StatusMessage = $"총 {totalCount}건의 결제 내역을 찾았습니다.";
+                // 목록을 다시 불러와도 보던 주문은 계속 선택해 둔다(취소·재결제 후 상세 유지).
+                SelectedRow = Orders.FirstOrDefault(o => o.Order.OrderId == selectedId);
             }
             catch (Exception ex)
             {
-                StatusMessage = $"오류 발생: {ex.Message}";
+                Log.Error(ex, "결제 내역 조회 실패");
+                _toastService.Show("결제 내역을 불러오지 못했습니다.", ToastKind.Error);
             }
             finally
             {
                 IsLoading = false;
+                RaisePropertyChanged(nameof(ResultCount));
+                RaisePropertyChanged(nameof(ResultPaidTotal));
+                RaisePropertyChanged(nameof(HasNoResults));
             }
+        }
+
+        private async Task ReprintReceiptAsync()
+        {
+            var order = SelectedOrder;
+            if (order == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var printed = await _printService.PrintReceiptForPaymentHistoryAsync(order);
+                _toastService.Show(printed ? "영수증을 다시 출력했습니다." : "영수증을 출력하지 못했습니다. 프린터를 확인하세요.",
+                    printed ? ToastKind.Success : ToastKind.Warning);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "영수증 재출력 실패 - OrderId: {OrderId}", order.OrderId);
+                await _dialogService.AlertAsync("영수증을 출력하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+        }
+
+        private async Task CancelPaymentAsync(PaymentTransactionDTO? payment)
+        {
+            if (payment is not { CanCancel: true })
+            {
+                return;
+            }
+
+            var confirmed = await _dialogService.ConfirmAsync(
+                "결제를 취소할까요?",
+                $"{payment.DisplayPaymentMethod} {payment.Amount:N0}원 결제를 취소합니다. 취소한 결제는 되돌릴 수 없고, 필요하면 재결제해야 합니다.",
+                "결제 취소",
+                "닫기",
+                destructive: true);
+            if (!confirmed)
+            {
+                return;
+            }
+
+            try
+            {
+                var cancelled = await _orderService.CancelPaymentTransactionAsync(payment.PaymentTransactionId, "사용자 요청");
+                if (cancelled)
+                {
+                    _toastService.Show($"{payment.DisplayPaymentMethod} {payment.Amount:N0}원 결제를 취소했습니다.");
+                }
+                else
+                {
+                    await _dialogService.AlertAsync("결제를 취소하지 못했습니다", "잠시 후 다시 시도하세요.", DialogTone.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "결제 취소 실패 - TransactionId: {TransactionId}", payment.PaymentTransactionId);
+                await _dialogService.AlertAsync("결제를 취소하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+
+            await LoadPaymentHistoryAsync(payment.OrderId);
+        }
+
+        /// <summary>Re-pays a cancelled transaction through the same payment overlay as the order screen.</summary>
+        private async Task RetryPaymentAsync(PaymentTransactionDTO? payment)
+        {
+            var order = SelectedOrder;
+            if (payment is not { CanRetry: true } || order == null)
+            {
+                return;
+            }
+
+            var paymentViewModel = _containerProvider.Resolve<PaymentViewModel>();
+            paymentViewModel.DialogTitle = "재결제";
+            paymentViewModel.Order = new OrderDTO
+            {
+                OrderId = order.OrderId,
+                OrderNumber = order.OrderNumber,
+                TableName = order.TableName ?? string.Empty,
+                TotalAmount = payment.Amount
+            };
+
+            var outcome = await _dialogService.ShowAsync(new PaymentDialogView { DataContext = paymentViewModel }) as PaymentOutcome;
+            if (outcome is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await _orderService.RetryPaymentAsync(payment.PaymentTransactionId, outcome.Method, outcome.PaymentKey, outcome.TransactionId);
+                var method = outcome.Method == "Cash" ? "현금" : "카드";
+                _toastService.Show($"{method} {outcome.Amount:N0}원으로 재결제했습니다.");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "재결제 실패 - TransactionId: {TransactionId}", payment.PaymentTransactionId);
+                await _dialogService.AlertAsync("재결제하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+
+            await LoadPaymentHistoryAsync(payment.OrderId);
+        }
+
+        private async Task RetrySyncAsync(PaymentTransactionDTO? payment)
+        {
+            if (payment is not { NeedsSync: true })
+            {
+                return;
+            }
+
+            var synced = await _paymentSyncService.RetryTransactionAsync(payment.PaymentTransactionId);
+            _toastService.Show(synced ? "동기화 상태를 다시 맞췄습니다." : "동기화에 실패했습니다. 잠시 후 다시 시도하세요.",
+                synced ? ToastKind.Success : ToastKind.Error);
+            await LoadPaymentHistoryAsync(payment.OrderId);
         }
 
         #region INavigationAware
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
-            // 화면 진입 시 오늘 날짜의 결제 내역 자동 조회
-            Task.Run(async () => await LoadPaymentHistoryAsync());
+            // 화면에 들어올 때 현재 필터로 바로 조회 (UI 스레드에서 실행)
+            _ = LoadPaymentHistoryAsync();
         }
 
-        public bool IsNavigationTarget(NavigationContext navigationContext)
-        {
-            return true;
-        }
+        public bool IsNavigationTarget(NavigationContext navigationContext) => true;
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
-            // 화면 떠날 때 필요한 정리 작업
         }
         #endregion
+    }
 
-        #region Command Methods
-        private async Task ReprintReceiptAsync(PaymentHistoryDTO order)
+    public enum PaymentRowState
+    {
+        Paid,
+        Repaid,
+        Cancelled,
+        SyncFailed
+    }
+
+    /// <summary>List row with a payment-level status (the order status alone hides cancellations).</summary>
+    public sealed class PaymentHistoryRow
+    {
+        public PaymentHistoryRow(PaymentHistoryDTO order, bool showDate)
         {
-            if (order == null) return;
+            Order = order;
+            TimeText = order.OrderDate.ToString(showDate ? "M/d HH:mm" : "HH:mm");
+        }
 
-            try
+        public PaymentHistoryDTO Order { get; }
+
+        public string TimeText { get; }
+
+        public PaymentRowState State
+        {
+            get
             {
-                StatusMessage = "영수증을 재출력하는 중...";
-                
-                // PrintService를 통한 영수증 재출력
-                var result = await _printService.PrintReceiptForPaymentHistoryAsync(order);
-                
-                if (result)
+                if (Order.HasSyncError)
                 {
-                    StatusMessage = "영수증 재출력이 완료되었습니다.";
+                    return PaymentRowState.SyncFailed;
                 }
-                else
+
+                if (Order.PaidAmount == 0 && Order.CancelledAmount > 0)
                 {
-                    StatusMessage = "영수증 재출력에 실패했습니다. PDF로 저장되었을 수 있습니다.";
+                    return PaymentRowState.Cancelled;
                 }
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"영수증 재출력 실패: {ex.Message}";
+
+                return Order.CancelledAmount > 0 ? PaymentRowState.Repaid : PaymentRowState.Paid;
             }
         }
 
-        private async Task CancelPaymentAsync(PaymentTransactionDTO payment)
+        public string StateText => State switch
         {
-            if (payment == null || !payment.CanCancel) return;
-
-            try
-            {
-                // 취소 확인 다이얼로그 표시
-                var dialog = new CancelPaymentDialog(payment);
-                if (dialog.ShowDialog() != true)
-                {
-                    StatusMessage = "결제 취소가 취소되었습니다.";
-                    return;
-                }
-
-                StatusMessage = "결제를 취소하는 중...";
-                
-                // 결제 취소 처리
-                var result = await _orderService.CancelPaymentTransactionAsync(
-                    payment.PaymentTransactionId, 
-                    "사용자 요청");
-
-                if (result)
-                {
-                    StatusMessage = "결제가 성공적으로 취소되었습니다.";
-                    
-                    // 목록 새로고침
-                    await LoadPaymentHistoryAsync();
-                    
-                    // 선택된 주문이 있다면 해당 주문 정보도 다시 로드
-                    if (SelectedOrder != null)
-                    {
-                        var updatedOrder = await _paymentHistoryService.GetPaymentHistoryDetailAsync(SelectedOrder.OrderId);
-                        if (updatedOrder != null)
-                        {
-                            SelectedOrder = updatedOrder;
-                        }
-                    }
-                }
-                else
-                {
-                    StatusMessage = "결제 취소에 실패했습니다.";
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"결제 취소 실패: {ex.Message}";
-            }
-        }
-
-        private async Task RetryPaymentAsync(PaymentTransactionDTO payment)
-        {
-            if (payment == null || !payment.CanRetry) return;
-
-            try
-            {
-                // 재결제 다이얼로그 표시
-                var dialog = new RetryPaymentDialog(payment);
-                if (dialog.ShowDialog() != true)
-                {
-                    StatusMessage = "재결제가 취소되었습니다.";
-                    return;
-                }
-
-                var newPaymentMethod = dialog.GetSelectedPaymentMethod();
-                StatusMessage = $"{(newPaymentMethod == "Cash" ? "현금" : "카드")}으로 재결제를 처리하는 중...";
-
-                if (newPaymentMethod == "Cash")
-                {
-                    // 현금 결제는 바로 처리
-                    var result = await _orderService.RetryPaymentAsync(
-                        payment.PaymentTransactionId,
-                        newPaymentMethod);
-
-                    if (result != null)
-                    {
-                        StatusMessage = "현금 재결제가 완료되었습니다.";
-                        await RefreshAfterPaymentChange();
-                    }
-                }
-                else // Card
-                {
-                    // 카드 재결제는 토스페이먼츠 연동이 필요하므로 일단 간단히 처리
-                    // TODO: [Future Feature] 실제 카드 결제 창 연동 필요 - v2.0에서 구현 예정
-                    StatusMessage = "카드 재결제 기능은 준비 중입니다. 현금 재결제를 이용해주세요.";
-                    
-                    // 테스트를 위해 임시로 카드 재결제도 바로 처리
-                    /*
-                    var result = await _orderService.RetryPaymentAsync(
-                        payment.PaymentTransactionId,
-                        newPaymentMethod,
-                        "test_payment_key",
-                        "test_transaction_id");
-
-                    if (result != null)
-                    {
-                        StatusMessage = "카드 재결제가 완료되었습니다 (테스트).";
-                        await RefreshAfterPaymentChange();
-                    }
-                    */
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"재결제 실패: {ex.Message}";
-            }
-        }
-
-        private async Task RefreshAfterPaymentChange()
-        {
-            // 목록 새로고침
-            await LoadPaymentHistoryAsync();
-            
-            // 선택된 주문이 있다면 해당 주문 정보도 다시 로드
-            if (SelectedOrder != null)
-            {
-                var updatedOrder = await _paymentHistoryService.GetPaymentHistoryDetailAsync(SelectedOrder.OrderId);
-                if (updatedOrder != null)
-                {
-                    SelectedOrder = updatedOrder;
-                }
-            }
-        }
-
-        private async Task RetrySyncAsync(PaymentTransactionDTO payment)
-        {
-            if (payment == null || !payment.NeedsSync) return;
-
-            try
-            {
-                StatusMessage = "동기화를 재시도하는 중...";
-                // TODO: [Future Feature] PaymentSyncService를 통한 동기화 재시도 - v2.0에서 구현 예정
-                await LoadPaymentHistoryAsync(); // 목록 새로고침
-                StatusMessage = "동기화가 완료되었습니다.";
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"동기화 실패: {ex.Message}";
-            }
-        }
-        #endregion
+            PaymentRowState.SyncFailed => "동기화 실패",
+            PaymentRowState.Cancelled => "취소됨",
+            PaymentRowState.Repaid => "재결제",
+            _ => "결제 완료"
+        };
     }
 }

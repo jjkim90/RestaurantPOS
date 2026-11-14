@@ -83,6 +83,15 @@
         <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosDangerPressedBrush}" />
     </Style>
 
+    <!-- Entry point for a destructive action that still asks for confirmation. -->
+    <Style x:Key="PosButtonDangerOutline" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PosDangerBrush}" />
+        <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosDangerSoftBrush}" />
+        <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosDangerSoftBrush}" />
+    </Style>
+
     <Style x:Key="PosButtonGhost" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />

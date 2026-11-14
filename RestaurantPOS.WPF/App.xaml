@@ -21,6 +21,7 @@
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
             <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter"/>
             <converters:ZeroToCollapsedConverter x:Key="ZeroToCollapsedConverter"/>
+            <converters:NullToCollapsedConverter x:Key="NullToCollapsedConverter"/>
         </ResourceDictionary>
     </Application.Resources>
 </prism:PrismApplication>

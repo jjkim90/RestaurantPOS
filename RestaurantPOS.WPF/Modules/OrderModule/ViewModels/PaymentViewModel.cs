@@ -30,6 +30,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         private bool _isProcessing;
         private string _statusMessage = string.Empty;
         private string _errorMessage = string.Empty;
+        private string _dialogTitle = "결제";
 
         public PaymentViewModel(ICardPaymentUi cardPayment)
         {
@@ -63,6 +64,13 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 // 현금은 받은 금액을 결제 금액으로 채워 두고, 키패드를 누르면 새로 입력한다.
                 SetReceived(TotalAmount, replaceNext: true);
             }
+        }
+
+        /// <summary>Overlay title ("결제", or "재결제" from payment history).</summary>
+        public string DialogTitle
+        {
+            get => _dialogTitle;
+            set => SetProperty(ref _dialogTitle, value);
         }
 
         public string OrderNumber => _order?.OrderNumber ?? string.Empty;

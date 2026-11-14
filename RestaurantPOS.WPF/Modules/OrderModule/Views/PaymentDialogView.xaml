@@ -35,7 +35,7 @@
                 <ui:SymbolIcon Symbol="Dismiss24" FontSize="20" />
             </Button>
             <StackPanel>
-                <TextBlock Style="{StaticResource PosTextTitle}" Text="결제" />
+                <TextBlock Style="{StaticResource PosTextTitle}" Text="{Binding DialogTitle}" />
                 <TextBlock Margin="0,2,0,0" Style="{StaticResource PosTextCaption}">
                     <Run Text="{Binding TableName, Mode=OneWay}" />
                     <Run Text=" · 주문 " />
