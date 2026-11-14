@@ -260,6 +260,65 @@
         </Setter>
     </Style>
 
+    <!-- Single-select chip row (e.g. hall selector) built on ListBox selection. -->
+    <Style x:Key="PosChipListItem" TargetType="ListBoxItem">
+        <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderStrongBrush}" />
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetSmall}" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource PosRadiusPill}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosPrimaryBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PosPrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PosTextOnAccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PosChipListBox" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource PosChipListItem}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- List rows sized for touch (min 56px), used by order lines and settings lists. -->
     <Style x:Key="PosListItem" TargetType="ListBoxItem">
         <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />

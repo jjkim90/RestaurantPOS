@@ -1,214 +1,180 @@
-using DevExpress.Xpf.LayoutControl;
 using Microsoft.EntityFrameworkCore;
-using Prism.Commands;
-using Prism.Mvvm;
-using Prism.Regions;
+using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.TableModule.Services;
-using RestaurantPOS.WPF.Modules.TableModule.Views;
-using System;
+using Serilog;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 {
+    /// <summary>
+    /// Table map: halls and takeout/delivery/waiting tables with live elapsed time and a sales summary.
+    /// Table and hall editing lives in Settings.
+    /// </summary>
     public class TableManagementViewModel : BindableBase, INavigationAware
     {
+        private static readonly TimeSpan ElapsedRefreshInterval = TimeSpan.FromSeconds(30);
+
         private readonly ITableUIService _tableUIService;
         private readonly IUnitOfWork _unitOfWork;
         private readonly ITableService _tableService;
-        private readonly IRegionManager _regionManager;
-        private readonly DispatcherTimer _timer;
-        private readonly SemaphoreSlim _loadDataSemaphore = new SemaphoreSlim(1, 1);
+        private readonly IPaymentHistoryService _paymentHistoryService;
+        private readonly IToastService _toastService;
+        private readonly DispatcherTimer _elapsedTimer;
+        private readonly SemaphoreSlim _loadDataSemaphore = new(1, 1);
 
-        private string _currentTime = string.Empty;
-        public string CurrentTime
-        {
-            get { return _currentTime; }
-            set { SetProperty(ref _currentTime, value); }
-        }
-
-        private int _selectedTabIndex;
-        public int SelectedTabIndex
-        {
-            get { return _selectedTabIndex; }
-            set { SetProperty(ref _selectedTabIndex, value); }
-        }
-
-        // 공간 컬렉션
-        public ObservableCollection<SpaceViewModel> Spaces { get; }
-        
-        // 현재 선택된 공간의 테이블
-        private ObservableCollection<TableViewModel> _currentTables = new ObservableCollection<TableViewModel>();
-        public ObservableCollection<TableViewModel> CurrentTables
-        {
-            get { return _currentTables; }
-            set { SetProperty(ref _currentTables, value); }
-        }
-        
-        // 포장/배달/대기 테이블
-        public ObservableCollection<TableViewModel> SystemTables { get; }
-        public ObservableCollection<TableViewModel> TakeoutTables { get; }
-        public ObservableCollection<TableViewModel> DeliveryTables { get; }
-        public ObservableCollection<TableViewModel> WaitingTables { get; }
-        public ObservableCollection<WaitingViewModel> WaitingList { get; }
-
-        // Commands
-        public DelegateCommand<object> TableClickCommand { get; }
-        public DelegateCommand AddSpaceCommand { get; }
-        public DelegateCommand<SpaceViewModel> EditSpaceCommand { get; }
-        public DelegateCommand<SpaceViewModel> DeleteSpaceCommand { get; }
-        public DelegateCommand<SpaceViewModel> SelectSpaceCommand { get; }
-        public DelegateCommand ShowSystemTablesCommand { get; }
-        public DelegateCommand AddTableCommand { get; }
-        public DelegateCommand<TableViewModel> EditTableCommand { get; }
-        public DelegateCommand<TableViewModel> DeleteTableCommand { get; }
-        public DelegateCommand<TableViewModel> SelectTableCommand { get; }
-        public DelegateCommand NavigateToPaymentHistoryCommand { get; }
-        public DelegateCommand NavigateToSettingsCommand { get; }
-        
-        // Selected Space
         private SpaceViewModel? _selectedSpace;
-        public SpaceViewModel? SelectedSpace
-        {
-            get { return _selectedSpace; }
-            set 
-            { 
-                if (SetProperty(ref _selectedSpace, value))
-                {
-                    // 선택된 홀이 변경되면 해당 홀의 테이블 표시
-                    CurrentTables.Clear();
-                    if (value != null && value.Tables != null)
-                    {
-                        foreach (var table in value.Tables)
-                        {
-                            CurrentTables.Add(table);
-                        }
-                    }
-                    
-                    AddTableCommand?.RaiseCanExecuteChanged();
-                    EditTableCommand?.RaiseCanExecuteChanged();
-                    DeleteTableCommand?.RaiseCanExecuteChanged();
-                }
-            }
-        }
-        
-        // Selected Table
-        private TableViewModel? _selectedTable;
-        public TableViewModel? SelectedTable
-        {
-            get { return _selectedTable; }
-            set { SetProperty(ref _selectedTable, value); }
-        }
-        
-        // System Tables Mode
         private bool _isSystemTablesMode;
-        public bool IsSystemTablesMode
-        {
-            get { return _isSystemTablesMode; }
-            set 
-            { 
-                SetProperty(ref _isSystemTablesMode, value);
-                AddTableCommand?.RaiseCanExecuteChanged();
-                EditTableCommand?.RaiseCanExecuteChanged();
-                DeleteTableCommand?.RaiseCanExecuteChanged();
-            }
-        }
+        private int? _pendingSpaceId;
+        private decimal _todaySales;
 
-        public TableManagementViewModel(ITableUIService tableUIService, IUnitOfWork unitOfWork, ITableService tableService, IRegionManager regionManager)
+        public TableManagementViewModel(
+            ITableUIService tableUIService,
+            IUnitOfWork unitOfWork,
+            ITableService tableService,
+            IPaymentHistoryService paymentHistoryService,
+            IToastService toastService)
         {
             _tableUIService = tableUIService;
             _unitOfWork = unitOfWork;
             _tableService = tableService;
-            _regionManager = regionManager;
+            _paymentHistoryService = paymentHistoryService;
+            _toastService = toastService;
 
-            // Initialize collections
-            Spaces = new ObservableCollection<SpaceViewModel>();
-            CurrentTables = new ObservableCollection<TableViewModel>();
-            SystemTables = new ObservableCollection<TableViewModel>();
-            TakeoutTables = new ObservableCollection<TableViewModel>();
-            DeliveryTables = new ObservableCollection<TableViewModel>();
-            WaitingTables = new ObservableCollection<TableViewModel>();
-            WaitingList = new ObservableCollection<WaitingViewModel>();
+            TableClickCommand = new DelegateCommand<TableViewModel>(async table => await OnTableClickAsync(table));
+            ShowSystemTablesCommand = new DelegateCommand(() => IsSystemTablesMode = true);
 
-            // Initialize commands
-            TableClickCommand = new DelegateCommand<object>(OnTableClick);
-            AddSpaceCommand = new DelegateCommand(OnAddSpace);
-            EditSpaceCommand = new DelegateCommand<SpaceViewModel>(OnEditSpace);
-            DeleteSpaceCommand = new DelegateCommand<SpaceViewModel>(OnDeleteSpace);
-            SelectSpaceCommand = new DelegateCommand<SpaceViewModel>(OnSelectSpace);
-            ShowSystemTablesCommand = new DelegateCommand(OnShowSystemTables);
-            AddTableCommand = new DelegateCommand(OnAddTable, CanAddTable);
-            EditTableCommand = new DelegateCommand<TableViewModel>(OnEditTable, CanEditTable);
-            DeleteTableCommand = new DelegateCommand<TableViewModel>(OnDeleteTable, CanDeleteTable);
-            SelectTableCommand = new DelegateCommand<TableViewModel>(OnSelectTable);
-            NavigateToPaymentHistoryCommand = new DelegateCommand(OnNavigateToPaymentHistory);
-            NavigateToSettingsCommand = new DelegateCommand(OnNavigateToSettings);
+            _elapsedTimer = new DispatcherTimer { Interval = ElapsedRefreshInterval };
+            _elapsedTimer.Tick += (_, _) => RefreshElapsed();
+            _elapsedTimer.Start();
+        }
 
-            // Setup timer for current time
-            _timer = new DispatcherTimer
+        public ObservableCollection<SpaceViewModel> Spaces { get; } = new();
+        public ObservableCollection<TableViewModel> CurrentTables { get; } = new();
+        public ObservableCollection<TableViewModel> SystemTables { get; } = new();
+        public ObservableCollection<TableViewModel> TakeoutTables { get; } = new();
+        public ObservableCollection<TableViewModel> DeliveryTables { get; } = new();
+        public ObservableCollection<TableViewModel> WaitingTables { get; } = new();
+
+        public DelegateCommand<TableViewModel> TableClickCommand { get; }
+        public DelegateCommand ShowSystemTablesCommand { get; }
+
+        public SpaceViewModel? SelectedSpace
+        {
+            get => _selectedSpace;
+            set
             {
-                Interval = TimeSpan.FromSeconds(1)
-            };
-            _timer.Tick += (s, e) => CurrentTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            _timer.Start();
+                if (!SetProperty(ref _selectedSpace, value))
+                {
+                    return;
+                }
 
-            // Load initial data
-            Task.Run(async () => await LoadSpacesAndTablesAsync());
+                if (value != null)
+                {
+                    IsSystemTablesMode = false;
+                }
+
+                CurrentTables.Clear();
+                foreach (var table in value?.Tables ?? Enumerable.Empty<TableViewModel>())
+                {
+                    CurrentTables.Add(table);
+                }
+
+                RaiseSummaryChanged();
+            }
+        }
+
+        public bool IsSystemTablesMode
+        {
+            get => _isSystemTablesMode;
+            set
+            {
+                if (!SetProperty(ref _isSystemTablesMode, value))
+                {
+                    return;
+                }
+
+                if (value)
+                {
+                    SelectedSpace = null;
+                }
+
+                RaiseSummaryChanged();
+            }
+        }
+
+        /// <summary>Tables of the area on screen (current hall, or takeout/delivery/waiting).</summary>
+        private IEnumerable<TableViewModel> VisibleTables => IsSystemTablesMode ? SystemTables : CurrentTables;
+
+        public int VisibleTableCount => VisibleTables.Count();
+
+        public int OccupiedCount => VisibleTables.Count(t => t.IsOccupied);
+
+        public bool HasNoTables => !IsSystemTablesMode && CurrentTables.Count == 0;
+
+        /// <summary>Unpaid amount of every open order in all areas.</summary>
+        public decimal OpenOrderAmount => Spaces.SelectMany(s => s.Tables).Concat(SystemTables).Sum(t => t.CurrentAmount);
+
+        public decimal TodaySales
+        {
+            get => _todaySales;
+            private set => SetProperty(ref _todaySales, value);
+        }
+
+        private async Task OnTableClickAsync(TableViewModel? table)
+        {
+            if (table != null)
+            {
+                await _tableUIService.ShowTableOptionsAsync(table);
+            }
         }
 
         private async Task LoadSpacesAndTablesAsync()
         {
-            // SemaphoreSlim을 사용하여 동시 접근 방지
             await _loadDataSemaphore.WaitAsync();
-            
             try
             {
                 var spaces = await _unitOfWork.SpaceRepository.Query()
                     .AsNoTracking()
-                    .Where(s => s.IsActive || s.IsSystem)  // 활성화된 홀과 시스템 홀만 로드
+                    .Where(s => s.IsActive || s.IsSystem)
                     .ToListAsync();
-                
-                // 모든 공간의 테이블 데이터를 백그라운드 스레드에서 미리 로드
-                var spaceTableData = new Dictionary<int, List<TableViewModel>>();
-                
+
+                var spaceTables = new Dictionary<int, List<TableViewModel>>();
                 foreach (var space in spaces)
                 {
-                    // TableService를 사용하여 주문 정보가 포함된 테이블 데이터 로드
                     var tableDtos = await _tableService.GetTablesBySpaceAsync(space.SpaceId);
-                    var spaceTables = tableDtos
+                    spaceTables[space.SpaceId] = tableDtos
                         .Select(dto => new TableViewModel(dto))
                         .OrderBy(t => t.TableNumber)
                         .ToList();
-                    
-                    spaceTableData[space.SpaceId] = spaceTables;
                 }
 
-                // UI 스레드에서 컬렉션 업데이트만 수행
+                var todayFilter = new PaymentHistoryFilterDTO();
+                todayFilter.SetDefaults();
+                var todaySales = await _paymentHistoryService.GetTotalSalesAsync(todayFilter);
+
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
-                    // Clear existing
+                    var restoreSpaceId = _pendingSpaceId ?? SelectedSpace?.SpaceId;
+                    var restoreSystemMode = IsSystemTablesMode && _pendingSpaceId is null;
+                    _pendingSpaceId = null;
+
                     Spaces.Clear();
                     SystemTables.Clear();
                     TakeoutTables.Clear();
                     DeliveryTables.Clear();
                     WaitingTables.Clear();
 
-                    foreach (var space in spaces)
+                    foreach (var space in spaces.OrderBy(s => s.SpaceId))
                     {
-                        var spaceTables = spaceTableData[space.SpaceId];
-
+                        var tables = spaceTables[space.SpaceId];
                         if (space.IsSystem)
                         {
-                            // 포장/배달/대기 테이블을 구분
-                            foreach (var table in spaceTables)
+                            foreach (var table in tables)
                             {
                                 SystemTables.Add(table);
-                                
-                                // TableName으로 구분 (DisplayName은 TableName과 동일)
                                 if (table.DisplayName.StartsWith("포장"))
                                 {
                                     TakeoutTables.Add(table);
@@ -221,394 +187,86 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                                 {
                                     WaitingTables.Add(table);
                                 }
-                                
                             }
                         }
                         else
                         {
-                            // 사용자 정의 공간 (홀)
-                            var spaceVm = new SpaceViewModel(space, spaceTables);
-                            Spaces.Add(spaceVm);
+                            Spaces.Add(new SpaceViewModel(space, tables));
                         }
                     }
 
-                    // 첫 번째 공간의 테이블을 현재 테이블로 설정
-                    if (Spaces.Count > 0)
+                    TodaySales = todaySales;
+                    if (restoreSystemMode)
                     {
-                        SelectedSpace = Spaces[0];
-                        CurrentTables.Clear();
-                        foreach (var table in Spaces[0].Tables)
-                        {
-                            CurrentTables.Add(table);
-                        }
+                        IsSystemTablesMode = true;
                     }
-                    
+                    else
+                    {
+                        SelectedSpace = Spaces.FirstOrDefault(s => s.SpaceId == restoreSpaceId) ?? Spaces.FirstOrDefault();
+                    }
+
+                    RaiseSummaryChanged();
                 });
             }
             catch (Exception ex)
             {
-                // Log error
-                System.Windows.MessageBox.Show($"데이터 로드 중 오류 발생: {ex.Message}", "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                Log.Error(ex, "테이블 목록을 불러오지 못했습니다.");
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(
+                    () => _toastService.Show("테이블 목록을 불러오지 못했습니다. 잠시 후 다시 시도하세요.", ToastKind.Error));
             }
             finally
             {
-                // 항상 세마포어를 해제하여 다음 작업이 진행될 수 있도록 함
                 _loadDataSemaphore.Release();
             }
         }
 
-        private async void OnTableClick(object parameter)
+        private void RefreshElapsed()
         {
-            System.Diagnostics.Debug.WriteLine($"OnTableClick called with parameter type: {parameter?.GetType().Name ?? "null"}");
-            
-            if (parameter is TableViewModel tableViewModel)
+            foreach (var table in Spaces.SelectMany(s => s.Tables).Concat(SystemTables))
             {
-                System.Diagnostics.Debug.WriteLine($"Table clicked: {tableViewModel.DisplayName}, TableId: {tableViewModel.TableId}");
-                await _tableUIService.ShowTableOptionsAsync(tableViewModel);
-            }
-            else
-            {
-                System.Diagnostics.Debug.WriteLine($"Parameter is not TableViewModel. Actual type: {parameter?.GetType().FullName ?? "null"}");
-            }
-        }
-        
-        private async void OnAddSpace()
-        {
-            var dialog = new SpaceEditDialog();
-            dialog.ViewModel.Initialize();
-            
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    var createDto = new Core.DTOs.CreateSpaceDto
-                    {
-                        SpaceName = dialog.ViewModel.SpaceName,
-                        IsActive = dialog.ViewModel.IsActive
-                    };
-                    
-                    var newSpace = await _tableService.CreateSpaceAsync(createDto);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 전체 데이터 다시 로드
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("홀이 추가되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"홀 추가 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-        }
-        
-        private async void OnEditSpace(SpaceViewModel space)
-        {
-            if (space == null) return;
-            
-            var dialog = new SpaceEditDialog();
-            dialog.ViewModel.Initialize(space);
-            
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    var updateDto = new Core.DTOs.UpdateSpaceDto
-                    {
-                        SpaceName = dialog.ViewModel.SpaceName,
-                        IsActive = dialog.ViewModel.IsActive
-                    };
-                    
-                    await _tableService.UpdateSpaceAsync(space.SpaceId, updateDto);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 전체 데이터 다시 로드
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("홀이 수정되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"홀 수정 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-        }
-        
-        private async void OnDeleteSpace(SpaceViewModel space)
-        {
-            if (space == null) return;
-            
-            var result = System.Windows.MessageBox.Show(
-                $"'{space.SpaceName}' 홀을 삭제하시겠습니까?\n\n주의: 이 홀에 속한 모든 테이블도 함께 삭제됩니다.", 
-                "홀 삭제 확인", 
-                System.Windows.MessageBoxButton.YesNo, 
-                System.Windows.MessageBoxImage.Warning);
-            
-            if (result == System.Windows.MessageBoxResult.Yes)
-            {
-                try
-                {
-                    // 직접 삭제 진행 (테이블도 함께 soft delete 됨)
-                    await _tableService.DeleteSpaceAsync(space.SpaceId);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 전체 데이터 다시 로드
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("홀이 삭제되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"홀 삭제 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-        }
-        
-        private async void OnSelectSpace(SpaceViewModel space)
-        {
-            if (space != null)
-            {
-                IsSystemTablesMode = false;
-                SelectedSpace = space;
-                
-                // 데이터 새로고침 후 현재 테이블 표시
-                await LoadSpacesAndTablesAsync();
-                
-                // 새로고침된 데이터에서 선택된 공간 찾기
-                var refreshedSpace = Spaces.FirstOrDefault(s => s.SpaceId == space.SpaceId);
-                if (refreshedSpace != null)
-                {
-                    SelectedSpace = refreshedSpace;
-                    CurrentTables.Clear();
-                    foreach (var table in refreshedSpace.Tables)
-                    {
-                        CurrentTables.Add(table);
-                    }
-                }
-            }
-        }
-        
-        private void OnShowSystemTables()
-        {
-            IsSystemTablesMode = true;
-            SelectedSpace = null;
-            
-        }
-        
-        private void OnSelectTable(TableViewModel table)
-        {
-            SelectedTable = table;
-        }
-        
-        private void OnNavigateToPaymentHistory()
-        {
-            _regionManager.RequestNavigate("MainRegion", "PaymentHistoryView");
-        }
-
-        private void OnNavigateToSettings()
-        {
-            _regionManager.RequestNavigate("MainRegion", "SettingsView");
-        }
-
-        #region Table Management Commands
-        
-        private bool CanAddTable()
-        {
-            // 선택된 홀이 있고, 시스템 공간이 아닌 경우에만 가능
-            return SelectedSpace != null && !IsSystemTablesMode && !SelectedSpace.IsSystem;
-        }
-
-        private async void OnAddTable()
-        {
-            if (SelectedSpace == null) return;
-
-            var dialog = new TableEditDialog();
-            
-            // 다음 테이블 번호 계산
-            var nextTableNumber = CurrentTables.Any() 
-                ? CurrentTables.Max(t => t.TableNumber) + 1 
-                : 1;
-            
-            dialog.ViewModel.InitializeForAdd(nextTableNumber);
-            
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    var createDto = new Core.DTOs.CreateTableDto
-                    {
-                        SpaceId = SelectedSpace.SpaceId,
-                        TableName = dialog.ViewModel.TableName,
-                        TableNumber = dialog.ViewModel.TableNumber,
-                        TableStatus = dialog.ViewModel.SelectedTableStatus.Value,
-                        IsEditable = true
-                    };
-                    
-                    await _tableService.CreateTableAsync(createDto);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 데이터 새로고침
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("테이블이 추가되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"테이블 추가 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
+                table.RefreshElapsed();
             }
         }
 
-        private bool CanEditTable(TableViewModel table)
+        private void RaiseSummaryChanged()
         {
-            // 테이블이 있고, 시스템 공간이 아닌 경우에만 가능
-            return table != null && !IsSystemTablesMode && SelectedSpace != null && !SelectedSpace.IsSystem;
+            RaisePropertyChanged(nameof(VisibleTableCount));
+            RaisePropertyChanged(nameof(OccupiedCount));
+            RaisePropertyChanged(nameof(HasNoTables));
+            RaisePropertyChanged(nameof(OpenOrderAmount));
         }
 
-        private async void OnEditTable(TableViewModel table)
-        {
-            if (table == null || SelectedSpace == null) return;
-
-            var dialog = new TableEditDialog();
-            dialog.ViewModel.InitializeForEdit(table);
-            
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    var updateDto = new Core.DTOs.UpdateTableDto
-                    {
-                        TableName = dialog.ViewModel.TableName,
-                        TableNumber = dialog.ViewModel.TableNumber,
-                        TableStatus = dialog.ViewModel.SelectedTableStatus.Value
-                    };
-                    
-                    await _tableService.UpdateTableAsync(table.TableId, updateDto);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 데이터 새로고침
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("테이블이 수정되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"테이블 수정 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-        }
-
-        private bool CanDeleteTable(TableViewModel table)
-        {
-            // 테이블이 있고, 시스템 공간이 아니며, 사용중이 아닌 경우에만 가능
-            return table != null && !IsSystemTablesMode && SelectedSpace != null && !SelectedSpace.IsSystem 
-                && table.StatusText != "사용중";
-        }
-
-        private async void OnDeleteTable(TableViewModel table)
-        {
-            if (table == null) return;
-            
-            var result = System.Windows.MessageBox.Show(
-                $"'{table.DisplayName}' 테이블을 삭제하시겠습니까?", 
-                "테이블 삭제 확인", 
-                System.Windows.MessageBoxButton.YesNo, 
-                System.Windows.MessageBoxImage.Warning);
-            
-            if (result == System.Windows.MessageBoxResult.Yes)
-            {
-                try
-                {
-                    await _tableService.DeleteTableAsync(table.TableId);
-                    
-                    // ChangeTracker 정리
-                    _unitOfWork.ClearChangeTracker();
-                    
-                    // 데이터 새로고침
-                    await LoadSpacesAndTablesAsync();
-                    
-                    System.Windows.MessageBox.Show("테이블이 삭제되었습니다.", "성공", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"테이블 삭제 중 오류가 발생했습니다: {ex.Message}", 
-                        "오류", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-        }
-
-        #endregion
-
-        #region INavigationAware Implementation
+        #region INavigationAware
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
-            System.Diagnostics.Debug.WriteLine("TableManagementViewModel - OnNavigatedTo");
-            
-            // 테이블 화면으로 돌아왔을 때 데이터 새로고침
-            Task.Run(async () => 
+            if (navigationContext.Parameters.ContainsKey("spaceId"))
             {
-                await LoadSpacesAndTablesAsync();
-                
-                // spaceId 파라미터가 있으면 해당 홀로 이동
-                if (navigationContext.Parameters.ContainsKey("spaceId"))
-                {
-                    var spaceId = navigationContext.Parameters.GetValue<int>("spaceId");
-                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        var targetSpace = Spaces.FirstOrDefault(s => s.SpaceId == spaceId);
-                        if (targetSpace != null)
-                        {
-                            SelectedSpace = targetSpace;
-                        }
-                    });
-                }
-            });
+                var spaceId = navigationContext.Parameters.GetValue<int>("spaceId");
+                _pendingSpaceId = spaceId > 0 ? spaceId : null;
+            }
+
+            // 테이블 화면에 들어올 때마다 최신 상태로 새로고침
+            _ = Task.Run(LoadSpacesAndTablesAsync);
         }
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
-            System.Diagnostics.Debug.WriteLine("TableManagementViewModel - OnNavigatedFrom");
         }
 
-        public bool IsNavigationTarget(NavigationContext navigationContext)
-        {
-            return true; // 항상 동일한 인스턴스 사용
-        }
+        public bool IsNavigationTarget(NavigationContext navigationContext) => true;
         #endregion
     }
-    
-    // Space ViewModel
+
     public class SpaceViewModel : BindableBase
     {
         private readonly Core.Entities.Space _space;
-        
+
         public SpaceViewModel(Core.Entities.Space space, List<TableViewModel> tables)
         {
             _space = space;
             Tables = tables;
         }
-        
+
         public int SpaceId => _space.SpaceId;
         public string SpaceName => _space.SpaceName;
         public bool IsSystem => _space.IsSystem;
@@ -618,19 +276,31 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         public DateTime CreatedAt => _space.CreatedAt;
     }
 
-    // Table ViewModel for UI binding
+    /// <summary>How long an occupied table has been seated, used to escalate the card color.</summary>
+    public enum ElapsedLevel
+    {
+        None,
+        Normal,
+        Warning,
+        Critical
+    }
+
     public class TableViewModel : BindableBase
     {
+        public const int WarningMinutes = 30;
+        public const int CriticalMinutes = 60;
+
         private readonly Core.Entities.Table _table;
-        private decimal _currentAmount;
-        private List<Core.DTOs.OrderDetailDto> _orderDetails = new List<Core.DTOs.OrderDetailDto>();
+        private readonly decimal _currentAmount;
+        private readonly DateTime? _occupiedSince;
+        private readonly List<OrderDetailDto> _orderDetails = new();
 
         public TableViewModel(Core.Entities.Table table)
         {
             _table = table;
         }
-        
-        public TableViewModel(Core.DTOs.TableDto tableDto)
+
+        public TableViewModel(TableDto tableDto)
         {
             _table = new Core.Entities.Table
             {
@@ -644,133 +314,84 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                 UpdatedAt = tableDto.UpdatedAt
             };
             _currentAmount = tableDto.CurrentOrderAmount;
-            _orderDetails = tableDto.CurrentOrderDetails ?? new List<Core.DTOs.OrderDetailDto>();
+            _occupiedSince = tableDto.OccupiedSince;
+            _orderDetails = tableDto.CurrentOrderDetails ?? new List<OrderDetailDto>();
         }
 
         public int TableId => _table.TableId;
         public int TableNumber => _table.TableNumber;
         public string DisplayName => _table.TableName;
         public string TableStatus => _table.TableStatus.ToString();
-        
-        public string StatusText
-        {
-            get
-            {
-                switch (_table.TableStatus)
-                {
-                    case Core.Enums.TableStatus.Available:
-                        return "빈 테이블";
-                    case Core.Enums.TableStatus.Occupied:
-                        return "사용중";
-                    case Core.Enums.TableStatus.Reserved:
-                        return "예약됨";
-                    case Core.Enums.TableStatus.Cleaning:
-                        return "정리중";
-                    default:
-                        return "알 수 없음";
-                }
-            }
-        }
 
-        public string BorderColor
+        public bool IsAvailable => _table.TableStatus == Core.Enums.TableStatus.Available;
+        public bool IsOccupied => _table.TableStatus == Core.Enums.TableStatus.Occupied;
+
+        public string StatusText => _table.TableStatus switch
         {
-            get
-            {
-                switch (_table.TableStatus)
-                {
-                    case Core.Enums.TableStatus.Available:
-                        return "#2196F3"; // Blue
-                    case Core.Enums.TableStatus.Occupied:
-                        return "#FF5722"; // Deep Orange
-                    case Core.Enums.TableStatus.Reserved:
-                        return "#FF9800"; // Orange
-                    case Core.Enums.TableStatus.Cleaning:
-                        return "#9E9E9E"; // Gray
-                    default:
-                        return "#607D8B"; // Blue Gray
-                }
-            }
-        }
-        
-        public string HeaderColor
-        {
-            get
-            {
-                switch (_table.TableStatus)
-                {
-                    case Core.Enums.TableStatus.Available:
-                        return "#2196F3"; // Blue
-                    case Core.Enums.TableStatus.Occupied:
-                        return "#FF5722"; // Deep Orange
-                    case Core.Enums.TableStatus.Reserved:
-                        return "#FF9800"; // Orange
-                    case Core.Enums.TableStatus.Cleaning:
-                        return "#9E9E9E"; // Gray
-                    default:
-                        return "#607D8B"; // Blue Gray
-                }
-            }
-        }
+            Core.Enums.TableStatus.Available => "빈 테이블",
+            Core.Enums.TableStatus.Occupied => "사용중",
+            Core.Enums.TableStatus.Reserved => "예약됨",
+            Core.Enums.TableStatus.Cleaning => "정리중",
+            _ => "알 수 없음"
+        };
 
         public decimal CurrentAmount => _currentAmount;
-        public string AmountVisibility => _table.TableStatus == Core.Enums.TableStatus.Occupied ? "Visible" : "Collapsed";
-        public List<Core.DTOs.OrderDetailDto> OrderDetails => _orderDetails;
-        
-        // 표시할 메뉴 목록 (최대 5개)
-        public List<string> OrderDetailsList
+        public List<OrderDetailDto> OrderDetails => _orderDetails;
+
+        /// <summary>Total quantity of ordered items.</summary>
+        public int ItemCount => _orderDetails.Sum(d => d.Quantity);
+
+        /// <summary>Short menu line for the card, e.g. "김치찌개 외 2개".</summary>
+        public string MenuSummary
         {
             get
             {
-                if (_orderDetails == null || !_orderDetails.Any())
-                    return new List<string>();
-                
-                return _orderDetails
-                    .Take(5)
-                    .Select(d => $"{d.MenuItemName} x{d.Quantity}")
-                    .ToList();
+                if (_orderDetails.Count == 0)
+                {
+                    return string.Empty;
+                }
+
+                var first = _orderDetails[0];
+                return _orderDetails.Count == 1
+                    ? $"{first.MenuItemName} {first.Quantity}개"
+                    : $"{first.MenuItemName} 외 {_orderDetails.Count - 1}개";
             }
         }
-        
-        // 5개를 초과하는 메뉴가 있는지
-        public bool HasMoreItems => _orderDetails != null && _orderDetails.Count > 5;
-        
-        // 추가 메뉴 개수
-        public int MoreItemsCount => _orderDetails != null && _orderDetails.Count > 5 ? _orderDetails.Count - 5 : 0;
-        
-        // 추가 메뉴 표시 텍스트
-        public string MoreItemsText => HasMoreItems ? $"... 외 {MoreItemsCount}개 더" : "";
-        
-        // 주문 요약 정보를 표시하기 위한 프로퍼티 (구버전 호환용)
-        public string OrderSummary 
-        { 
+
+        public int ElapsedMinutes => IsOccupied && _occupiedSince.HasValue
+            ? Math.Max(0, (int)(DateTime.Now - _occupiedSince.Value).TotalMinutes)
+            : 0;
+
+        public string ElapsedText
+        {
             get
             {
-                if (_orderDetails == null || !_orderDetails.Any())
-                    return "";
-                    
-                var totalItems = _orderDetails.Sum(x => x.Quantity);
-                var itemTypes = _orderDetails.Count;
-                
-                if (itemTypes == 1)
-                {
-                    var item = _orderDetails.First();
-                    return $"{item.MenuItemName} x{item.Quantity}";
-                }
-                else
-                {
-                    return $"{_orderDetails.First().MenuItemName} 외 {itemTypes - 1}종 (총 {totalItems}개)";
-                }
+                var minutes = ElapsedMinutes;
+                return minutes < 60 ? $"{minutes}분" : $"{minutes / 60}시간 {minutes % 60}분";
             }
         }
-    }
 
-    // Waiting list ViewModel
-    public class WaitingViewModel : BindableBase
-    {
-        public int WaitingNumber { get; set; }
-        public string CustomerName { get; set; } = string.Empty;
-        public int PartySize { get; set; }
-        public string WaitingTime { get; set; } = string.Empty;
-        public string PhoneNumber { get; set; } = string.Empty;
+        public ElapsedLevel ElapsedLevel
+        {
+            get
+            {
+                if (!IsOccupied)
+                {
+                    return ElapsedLevel.None;
+                }
+
+                var minutes = ElapsedMinutes;
+                return minutes >= CriticalMinutes ? ElapsedLevel.Critical
+                    : minutes >= WarningMinutes ? ElapsedLevel.Warning
+                    : ElapsedLevel.Normal;
+            }
+        }
+
+        public void RefreshElapsed()
+        {
+            RaisePropertyChanged(nameof(ElapsedMinutes));
+            RaisePropertyChanged(nameof(ElapsedText));
+            RaisePropertyChanged(nameof(ElapsedLevel));
+        }
     }
 }
