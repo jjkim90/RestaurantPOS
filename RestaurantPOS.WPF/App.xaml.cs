@@ -15,6 +15,7 @@ using RestaurantPOS.Services;
 using RestaurantPOS.Services.Services;
 using RestaurantPOS.Services.Mappings;
 using RestaurantPOS.WPF.Infrastructure;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
 using RestaurantPOS.WPF.Modules.OrderModule;
@@ -116,6 +117,8 @@ namespace RestaurantPOS.WPF
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
             containerRegistry.RegisterSingleton<ShellViewModel>();
+            containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
+            containerRegistry.RegisterSingleton<IToastService, ToastService>();
 
             // Memory Cache 등록
             containerRegistry.RegisterSingleton<IMemoryCache>(() => new MemoryCache(new MemoryCacheOptions()));

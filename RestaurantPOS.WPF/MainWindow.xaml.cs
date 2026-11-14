@@ -29,6 +29,16 @@ namespace RestaurantPOS.WPF
             DataContext = viewModel;
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             SourceInitialized += (_, _) => ApplyWindowIcons();
+            PreviewKeyDown += OnPreviewKeyDown;
+        }
+
+        // Esc closes the top in-app dialog before any screen sees the key.
+        private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Escape && _viewModel.DialogService.CancelTop())
+            {
+                e.Handled = true;
+            }
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

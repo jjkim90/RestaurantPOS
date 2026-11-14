@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Reflection;
 using System.Windows.Threading;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 
 namespace RestaurantPOS.WPF.ViewModels
 {
@@ -26,14 +28,17 @@ namespace RestaurantPOS.WPF.ViewModels
         private string _dateText = string.Empty;
         private bool _isFullScreen;
 
-        public ShellViewModel(IRegionManager regionManager)
+        public ShellViewModel(IRegionManager regionManager, IAppDialogService dialogService, IToastService toastService)
         {
             _regionManager = regionManager;
+            DialogService = dialogService;
+            ToastService = toastService;
 
             NavigateTablesCommand = new DelegateCommand(() => Navigate("TableManagementView"));
             NavigatePaymentHistoryCommand = new DelegateCommand(() => Navigate("PaymentHistoryView"));
             NavigateSettingsCommand = new DelegateCommand(() => Navigate("SettingsView"));
-            ToggleFullScreenCommand = new DelegateCommand(() => IsFullScreen = !IsFullScreen);
+            ToggleFullScreenCommand = new DelegateCommand(ToggleFullScreen);
+            ShowAboutCommand = new DelegateCommand(async () => await ShowAboutAsync());
 
             UpdateClock();
             _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -45,6 +50,10 @@ namespace RestaurantPOS.WPF.ViewModels
         public DelegateCommand NavigatePaymentHistoryCommand { get; }
         public DelegateCommand NavigateSettingsCommand { get; }
         public DelegateCommand ToggleFullScreenCommand { get; }
+        public DelegateCommand ShowAboutCommand { get; }
+
+        public IAppDialogService DialogService { get; }
+        public IToastService ToastService { get; }
 
         public string TimeText
         {
@@ -113,6 +122,22 @@ namespace RestaurantPOS.WPF.ViewModels
         }
 
         private void Navigate(string viewName) => _regionManager.RequestNavigate(MainRegion, viewName);
+
+        private void ToggleFullScreen()
+        {
+            IsFullScreen = !IsFullScreen;
+            if (IsFullScreen)
+            {
+                ToastService.Show("전체화면으로 전환했습니다. F11을 누르면 돌아갑니다.", ToastKind.Info);
+            }
+        }
+
+        private Task ShowAboutAsync()
+        {
+            var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "-";
+            var message = $"버전 {version} · .NET {Environment.Version.ToString(2)}\n테이블·주문·결제 상태를 한곳에서 관리하는 매장용 POS입니다.\n\n전체화면 전환: F11";
+            return DialogService.AlertAsync("RestaurantPOS", message, DialogTone.Info, "닫기");
+        }
 
         private void UpdateClock()
         {

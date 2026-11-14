@@ -1,0 +1,104 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:assist="clr-namespace:RestaurantPOS.WPF.Infrastructure.Controls">
+    <!--
+        Shared control styles built on the design tokens.
+        Buttons: one template, variants set colors through ButtonAssist attached brushes.
+    -->
+    <Style x:Key="PosButtonBase" TargetType="Button">
+        <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="MinWidth" Value="88" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="assist:ButtonAssist.CornerRadius" Value="{StaticResource PosRadius}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="FocusRing"
+                                Margin="-3"
+                                BorderBrush="{DynamicResource PosFocusBrush}"
+                                BorderThickness="2"
+                                CornerRadius="{Binding (assist:ButtonAssist.CornerRadius), RelativeSource={RelativeSource TemplatedParent}}"
+                                Visibility="Collapsed" />
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{Binding (assist:ButtonAssist.CornerRadius), RelativeSource={RelativeSource TemplatedParent}}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{Binding (assist:ButtonAssist.HoverBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{Binding (assist:ButtonAssist.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PosButtonPrimary" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+        <Setter Property="Background" Value="{DynamicResource PosPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextOnAccentBrush}" />
+        <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosPrimaryHoverBrush}" />
+        <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosPrimaryPressedBrush}" />
+    </Style>
+
+    <Style x:Key="PosButtonSecondary" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderStrongBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosSurfaceHoverBrush}" />
+        <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosSurfaceAltBrush}" />
+    </Style>
+
+    <Style x:Key="PosButtonDanger" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+        <Setter Property="Background" Value="{DynamicResource PosDangerBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextOnAccentBrush}" />
+        <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosDangerHoverBrush}" />
+        <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosDangerPressedBrush}" />
+    </Style>
+
+    <Style x:Key="PosButtonGhost" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosSurfaceHoverBrush}" />
+        <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosSurfaceAltBrush}" />
+    </Style>
+
+    <!-- Overlay card used by the dialog layer -->
+    <Style x:Key="PosDialogCard" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource PosRadiusLarge}" />
+        <Setter Property="Padding" Value="{StaticResource PosPaddingLarge}" />
+        <Setter Property="Effect" Value="{StaticResource PosShadowDialog}" />
+    </Style>
+</ResourceDictionary>
