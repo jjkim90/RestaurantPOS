@@ -23,6 +23,12 @@ logs/
 # 데이터베이스 파일
 *.mdf
 *.ldf
+*.db
+*.db-shm
+*.db-wal
+
+# 테스트 결과
+TestResults/
 
 # ReSharper
 _ReSharper*/
