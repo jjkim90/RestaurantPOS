@@ -43,7 +43,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <Resource Include="Resources\app.ico" />
-    <Content Include="Resources\app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- 작업 표시줄용 아이콘 파일. Content로 두면 WPF가 Icon 경로를 실행 파일 위치 기준 콘텐츠로 찾아 단일 파일 실행에서 실패하므로 None으로 복사만 한다. -->
+    <None Update="Resources\app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Resource Include="Resources\Fonts\*.otf" />
     <None Include="Resources\Fonts\Pretendard-OFL.txt" />
   </ItemGroup>
