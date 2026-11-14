@@ -1,0 +1,66 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using RestaurantPOS.Core.DTOs;
+using RestaurantPOS.Core.Entities;
+using RestaurantPOS.Core.Enums;
+using RestaurantPOS.Core.Interfaces;
+
+namespace RestaurantPOS.Tests.Infrastructure
+{
+    /// <summary>출력 요청을 기록만 하는 대역. 주방 주문서에 어떤 메뉴가 갔는지 확인할 때 쓴다.</summary>
+    public sealed class RecordingPrintService : IPrintService
+    {
+        public PrintMode Mode { get; set; } = PrintMode.Preview;
+
+        public List<(OrderDTO Order, List<OrderDetailDTO> Items)> KitchenTickets { get; } = new();
+
+        public List<OrderDTO> Receipts { get; } = new();
+
+        public Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems)
+        {
+            KitchenTickets.Add((order, newItems.ToList()));
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> PrintReceiptAsync(OrderDTO order)
+        {
+            Receipts.Add(order);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> ReprintReceiptAsync(OrderDTO order)
+        {
+            Receipts.Add(order);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> PrintReceiptForPaymentHistoryAsync(PaymentHistoryDTO paymentHistory) => Task.FromResult(true);
+    }
+
+    /// <summary>켜 두면 결제 기록을 저장하는 순간 실패시켜, 결제 처리가 부분 저장 없이 끝나는지 확인한다.</summary>
+    public sealed class FailPaymentSaveInterceptor : SaveChangesInterceptor
+    {
+        public bool Enabled { get; set; }
+
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            ThrowIfPaymentAdded(eventData.Context);
+            return base.SavingChanges(eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfPaymentAdded(eventData.Context);
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        private void ThrowIfPaymentAdded(DbContext? context)
+        {
+            if (Enabled && context != null && context.ChangeTracker.Entries<PaymentTransaction>().Any(e => e.State == EntityState.Added))
+            {
+                throw new InvalidOperationException("결제 기록 저장 실패(테스트)");
+            }
+        }
+    }
+}

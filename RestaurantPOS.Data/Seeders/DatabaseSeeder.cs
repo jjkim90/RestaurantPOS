@@ -20,8 +20,8 @@ namespace RestaurantPOS.Data.Seeders
             _context = context;
         }
 
-        /// <summary>데이터가 하나도 없을 때만 채운다.</summary>
-        public async Task SeedAsync()
+        /// <summary>데이터가 하나도 없을 때만 채운다. <paramref name="now"/>는 테스트에서 기준 시각을 고정할 때 쓴다.</summary>
+        public async Task SeedAsync(DateTime? now = null)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
             if (await _context.Spaces.IgnoreQueryFilters().AnyAsync())
@@ -29,12 +29,12 @@ namespace RestaurantPOS.Data.Seeders
                 return;
             }
 
-            await SeedAllAsync(DateTime.Now);
+            await SeedAllAsync(now ?? DateTime.Now);
             await transaction.CommitAsync();
         }
 
         /// <summary>모든 데이터를 지우고 데모 데이터로 다시 채운다(시스템 설정의 데모 데이터 초기화).</summary>
-        public async Task ResetAsync()
+        public async Task ResetAsync(DateTime? now = null)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
@@ -49,7 +49,7 @@ namespace RestaurantPOS.Data.Seeders
             await _context.Spaces.IgnoreQueryFilters().ExecuteDeleteAsync();
             _context.ChangeTracker.Clear();
 
-            await SeedAllAsync(DateTime.Now);
+            await SeedAllAsync(now ?? DateTime.Now);
             await transaction.CommitAsync();
         }
 
