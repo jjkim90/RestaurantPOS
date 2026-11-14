@@ -79,8 +79,8 @@
                     <Style TargetType="Button" BasedOn="{StaticResource PosButtonPrimary}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsDestructive}" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource PosDangerBrush}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource PosDangerBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource PosDangerFillBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource PosDangerFillBrush}" />
                                 <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosDangerHoverBrush}" />
                                 <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosDangerPressedBrush}" />
                             </DataTrigger>

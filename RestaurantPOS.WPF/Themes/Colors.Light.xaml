@@ -37,6 +37,7 @@
     <SolidColorBrush x:Key="PosDangerHoverBrush" Color="#C0272D" />
     <SolidColorBrush x:Key="PosDangerPressedBrush" Color="#A32227" />
     <SolidColorBrush x:Key="PosDangerSoftBrush" Color="#FDECEC" />
+    <SolidColorBrush x:Key="PosDangerFillBrush" Color="#D93036" />
 
     <SolidColorBrush x:Key="PosOverlayBrush" Color="#66101418" />
     <SolidColorBrush x:Key="PosFocusBrush" Color="#2F6FED" />

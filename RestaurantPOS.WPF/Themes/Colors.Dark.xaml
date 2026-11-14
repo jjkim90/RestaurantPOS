@@ -34,6 +34,8 @@
     <SolidColorBrush x:Key="PosDangerHoverBrush" Color="#E5484D" />
     <SolidColorBrush x:Key="PosDangerPressedBrush" Color="#C93A3F" />
     <SolidColorBrush x:Key="PosDangerSoftBrush" Color="#3B1C1E" />
+    <!-- Button fill keeps white text readable (>= 4.5:1) on the dark palette. -->
+    <SolidColorBrush x:Key="PosDangerFillBrush" Color="#D93036" />
 
     <SolidColorBrush x:Key="PosOverlayBrush" Color="#99000000" />
     <SolidColorBrush x:Key="PosFocusBrush" Color="#8DB0FF" />

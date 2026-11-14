@@ -1,0 +1,44 @@
+<UserControl x:Class="RestaurantPOS.WPF.Controls.QuantityStepper"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:assist="clr-namespace:RestaurantPOS.WPF.Infrastructure.Controls"
+             x:Name="Root">
+    <UserControl.Resources>
+        <Style x:Key="StepButton" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Width" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Height" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+            <Setter Property="assist:ButtonAssist.CornerRadius" Value="22" />
+            <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosSurfaceHoverBrush}" />
+            <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosBorderBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource StepButton}"
+                Command="{Binding DecreaseCommand, ElementName=Root}"
+                CommandParameter="{Binding CommandParameter, ElementName=Root}"
+                AutomationProperties.Name="수량 줄이기">
+            <ui:SymbolIcon Symbol="Subtract24" FontSize="18" />
+        </Button>
+        <TextBlock MinWidth="44"
+                   VerticalAlignment="Center"
+                   TextAlignment="Center"
+                   Style="{StaticResource PosTextAmount}"
+                   FontSize="18"
+                   Text="{Binding Value, ElementName=Root}"
+                   AutomationProperties.AutomationId="StepperValue" />
+        <Button Style="{StaticResource StepButton}"
+                Command="{Binding IncreaseCommand, ElementName=Root}"
+                CommandParameter="{Binding CommandParameter, ElementName=Root}"
+                AutomationProperties.Name="수량 늘리기">
+            <ui:SymbolIcon Symbol="Add24" FontSize="18" />
+        </Button>
+    </StackPanel>
+</UserControl>

@@ -26,13 +26,13 @@
                                 Margin="-3"
                                 BorderBrush="{DynamicResource PosFocusBrush}"
                                 BorderThickness="2"
-                                CornerRadius="{Binding (assist:ButtonAssist.CornerRadius), RelativeSource={RelativeSource TemplatedParent}}"
+                                CornerRadius="{TemplateBinding assist:ButtonAssist.CornerRadius}"
                                 Visibility="Collapsed" />
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{Binding (assist:ButtonAssist.CornerRadius), RelativeSource={RelativeSource TemplatedParent}}"
+                                CornerRadius="{TemplateBinding assist:ButtonAssist.CornerRadius}"
                                 Padding="{TemplateBinding Padding}"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -76,8 +76,8 @@
     </Style>
 
     <Style x:Key="PosButtonDanger" TargetType="Button" BasedOn="{StaticResource PosButtonBase}">
-        <Setter Property="Background" Value="{DynamicResource PosDangerBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PosDangerBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PosDangerFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosDangerFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PosTextOnAccentBrush}" />
         <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosDangerHoverBrush}" />
         <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosDangerPressedBrush}" />
@@ -90,6 +90,234 @@
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosSurfaceHoverBrush}" />
         <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosSurfaceAltBrush}" />
+    </Style>
+
+    <!-- Touch sizes: 56px for regular touch targets, 64px for the main action of a screen. -->
+    <Style x:Key="PosButtonPrimaryTouch" TargetType="Button" BasedOn="{StaticResource PosButtonPrimary}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />
+    </Style>
+    <Style x:Key="PosButtonSecondaryTouch" TargetType="Button" BasedOn="{StaticResource PosButtonSecondary}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />
+    </Style>
+    <Style x:Key="PosButtonDangerTouch" TargetType="Button" BasedOn="{StaticResource PosButtonDanger}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />
+    </Style>
+    <Style x:Key="PosButtonGhostTouch" TargetType="Button" BasedOn="{StaticResource PosButtonGhost}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />
+    </Style>
+    <Style x:Key="PosButtonPrimaryLarge" TargetType="Button" BasedOn="{StaticResource PosButtonPrimary}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetLarge}" />
+        <Setter Property="Padding" Value="28,0" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style x:Key="PosButtonSecondaryLarge" TargetType="Button" BasedOn="{StaticResource PosButtonSecondary}">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetLarge}" />
+        <Setter Property="Padding" Value="28,0" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- Square icon button for toolbars and row actions -->
+    <Style x:Key="PosIconButton" TargetType="Button" BasedOn="{StaticResource PosButtonGhost}">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Width" Value="{StaticResource PosTouchTargetSmall}" />
+        <Setter Property="Height" Value="{StaticResource PosTouchTargetSmall}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextMutedBrush}" />
+    </Style>
+
+    <!-- Card surface -->
+    <Style x:Key="PosCard" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource PosRadius}" />
+        <Setter Property="Padding" Value="{StaticResource PosPaddingMedium}" />
+        <Setter Property="Effect" Value="{StaticResource PosShadowCard}" />
+    </Style>
+
+    <!-- A button that looks like a card (menu tiles, table cards). Hover outlines it in the primary color. -->
+    <Style x:Key="PosCardButton" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
+        <Setter Property="Padding" Value="{StaticResource PosPaddingMedium}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="assist:ButtonAssist.CornerRadius" Value="{StaticResource PosRadius}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding assist:ButtonAssist.CornerRadius}"
+                                Effect="{StaticResource PosShadowCard}" />
+                        <Border x:Name="Outline"
+                                BorderBrush="{DynamicResource PosPrimaryBrush}"
+                                BorderThickness="2"
+                                CornerRadius="{TemplateBinding assist:ButtonAssist.CornerRadius}"
+                                Visibility="Collapsed" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Outline" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Outline" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Status chips: soft background with a matching text color. -->
+    <Style x:Key="PosChip" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource PosRadiusPill}" />
+        <Setter Property="Padding" Value="10,3" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource PosTextMutedBrush}" />
+        <Setter Property="TextElement.FontSize" Value="{StaticResource PosFontSizeCaption}" />
+        <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="PosChipPrimary" TargetType="Border" BasedOn="{StaticResource PosChip}">
+        <Setter Property="Background" Value="{DynamicResource PosPrimarySoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource PosPrimaryTextBrush}" />
+    </Style>
+    <Style x:Key="PosChipSuccess" TargetType="Border" BasedOn="{StaticResource PosChip}">
+        <Setter Property="Background" Value="{DynamicResource PosSuccessSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource PosSuccessBrush}" />
+    </Style>
+    <Style x:Key="PosChipWarning" TargetType="Border" BasedOn="{StaticResource PosChip}">
+        <Setter Property="Background" Value="{DynamicResource PosWarningSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource PosWarningBrush}" />
+    </Style>
+    <Style x:Key="PosChipDanger" TargetType="Border" BasedOn="{StaticResource PosChip}">
+        <Setter Property="Background" Value="{DynamicResource PosDangerSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource PosDangerBrush}" />
+    </Style>
+
+    <!-- Selectable pill (categories, filters). Selected = primary fill. -->
+    <Style x:Key="PosToggleChip" TargetType="RadioButton">
+        <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderStrongBrush}" />
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetSmall}" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource PosRadiusPill}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosPrimaryBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PosPrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PosTextOnAccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PosFocusBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- List rows sized for touch (min 56px), used by order lines and settings lists. -->
+    <Style x:Key="PosListItem" TargetType="ListBoxItem">
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTarget}" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd"
+                            Background="Transparent"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource PosRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosPrimarySoftBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PosPrimaryBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Plain list container without the default chrome -->
+    <Style x:Key="PosListBox" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource PosListItem}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}">
+                        <ItemsPresenter />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Section label above groups of content -->
+    <Style x:Key="PosSectionLabel" TargetType="TextBlock" BasedOn="{StaticResource PosTextCaption}">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
 
     <!-- Overlay card used by the dialog layer -->
