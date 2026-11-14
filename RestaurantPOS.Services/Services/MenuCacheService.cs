@@ -54,10 +54,9 @@ namespace RestaurantPOS.Services
                 {
                     var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
                     var menuItems = await unitOfWork.MenuItemRepository.FindAsync(m => m.CategoryId == categoryId);
-                    // IsAvailable과 함께 IsDeleted도 확인
-                    var availableItems = menuItems.Where(m => m.IsAvailable && !m.IsDeleted).ToList();
-                    System.Diagnostics.Debug.WriteLine($"Found {availableItems.Count} available menu items for categoryId: {categoryId}");
-                    return availableItems;
+                    // 삭제된 메뉴만 제외. 품절(IsAvailable=false) 메뉴는 주문 화면에서 품절로 표시한다.
+                    var visibleItems = menuItems.Where(m => !m.IsDeleted).ToList();
+                    return visibleItems;
                 }
             });
         }

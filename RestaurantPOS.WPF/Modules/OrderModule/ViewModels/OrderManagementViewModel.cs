@@ -1,47 +1,48 @@
-using Prism.Commands;
-using Prism.Mvvm;
-using Prism.Regions;
-using Prism.Ioc;
 using RestaurantPOS.Core.DTOs;
-using RestaurantPOS.Core.Entities;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.OrderModule.Views;
 using Serilog;
-using System;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
 
 namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 {
-    public class OrderManagementViewModel : BindableBase, INavigationAware
+    /// <summary>
+    /// Order screen for one table. Items already sent to the kitchen are kept apart from new items,
+    /// so confirming an additional order only sends (and prints) the new ones.
+    /// </summary>
+    public class OrderManagementViewModel : BindableBase, IConfirmNavigationRequest
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IRegionManager _regionManager;
-        private readonly RestaurantPOS.Core.Interfaces.IMenuCacheService _menuCacheService;
+        private readonly IMenuCacheService _menuCacheService;
         private readonly IOrderService _orderService;
         private readonly IPrintService _printService;
         private readonly IContainerProvider _containerProvider;
-        private readonly SemaphoreSlim _dbSemaphore = new SemaphoreSlim(1, 1);
-        
+        private readonly IAppDialogService _dialogService;
+        private readonly IToastService _toastService;
+        private readonly SemaphoreSlim _dbSemaphore = new(1, 1);
+
         private int _currentTableId;
         private int _currentOrderId;
         private int _currentSpaceId;
-        private string _tableDisplayName;
-        private ObservableCollection<CategoryViewModel> _categories;
-        private ObservableCollection<MenuItemViewModel> _menuItems;
-        private ObservableCollection<OrderItemViewModel> _orderItems;
-        private ObservableCollection<OrderItemViewModel> _existingOrderItems;  // 기존 주문 항목
-        private ObservableCollection<OrderItemViewModel> _newOrderItems;  // 새 주문 항목
-        private CategoryViewModel _selectedCategory;
+        private string _tableDisplayName = string.Empty;
+        private CategoryViewModel? _selectedCategory;
         private decimal _totalAmount;
-        private decimal _existingOrderAmount;  // 기존 주문 금액
-        private decimal _newOrderAmount;  // 새 주문 금액
+        private decimal _existingOrderAmount;
+        private decimal _newOrderAmount;
+        private bool _isBusy;
 
-        public OrderManagementViewModel(IUnitOfWork unitOfWork, IRegionManager regionManager, RestaurantPOS.Core.Interfaces.IMenuCacheService menuCacheService, IOrderService orderService, IPrintService printService, IContainerProvider containerProvider)
+        public OrderManagementViewModel(
+            IUnitOfWork unitOfWork,
+            IRegionManager regionManager,
+            IMenuCacheService menuCacheService,
+            IOrderService orderService,
+            IPrintService printService,
+            IContainerProvider containerProvider,
+            IAppDialogService dialogService,
+            IToastService toastService)
         {
             _unitOfWork = unitOfWork;
             _regionManager = regionManager;
@@ -49,19 +50,17 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             _orderService = orderService;
             _printService = printService;
             _containerProvider = containerProvider;
-            
-            Categories = new ObservableCollection<CategoryViewModel>();
-            MenuItems = new ObservableCollection<MenuItemViewModel>();
-            OrderItems = new ObservableCollection<OrderItemViewModel>();
-            ExistingOrderItems = new ObservableCollection<OrderItemViewModel>();
-            NewOrderItems = new ObservableCollection<OrderItemViewModel>();
-            
-            // Commands
+            _dialogService = dialogService;
+            _toastService = toastService;
+
+            NewOrderItems.CollectionChanged += (_, _) => RaiseOrderStateChanged();
+            ExistingOrderItems.CollectionChanged += (_, _) => RaiseOrderStateChanged();
+
             BackToTableCommand = new DelegateCommand(OnBackToTable);
-            CategoryClickCommand = new DelegateCommand<CategoryViewModel>(async (category) => await OnCategoryClickAsync(category));
+            CategoryClickCommand = new DelegateCommand<CategoryViewModel>(async category => await OnCategoryClickAsync(category));
             MenuItemClickCommand = new DelegateCommand<MenuItemViewModel>(OnMenuItemClick);
             RemoveOrderItemCommand = new DelegateCommand<OrderItemViewModel>(OnRemoveOrderItem);
-            ConfirmOrderCommand = new DelegateCommand(OnConfirmOrder, CanConfirmOrder);
+            ConfirmOrderCommand = new DelegateCommand(async () => await ConfirmOrderAsync(), CanConfirmOrder);
             PaymentCommand = new DelegateCommand(OnPayment, CanPayment);
             IncreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnIncreaseQuantity);
             DecreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnDecreaseQuantity);
@@ -74,25 +73,16 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             set => SetProperty(ref _tableDisplayName, value);
         }
 
-        public ObservableCollection<CategoryViewModel> Categories
-        {
-            get => _categories;
-            set => SetProperty(ref _categories, value);
-        }
+        public ObservableCollection<CategoryViewModel> Categories { get; } = new();
+        public ObservableCollection<MenuItemViewModel> MenuItems { get; } = new();
 
-        public ObservableCollection<MenuItemViewModel> MenuItems
-        {
-            get => _menuItems;
-            set => SetProperty(ref _menuItems, value);
-        }
+        /// <summary>Items already sent to the kitchen (read-only on this screen).</summary>
+        public ObservableCollection<OrderItemViewModel> ExistingOrderItems { get; } = new();
 
-        public ObservableCollection<OrderItemViewModel> OrderItems
-        {
-            get => _orderItems;
-            set => SetProperty(ref _orderItems, value);
-        }
+        /// <summary>Items added now; only these are sent to the kitchen on confirm.</summary>
+        public ObservableCollection<OrderItemViewModel> NewOrderItems { get; } = new();
 
-        public CategoryViewModel SelectedCategory
+        public CategoryViewModel? SelectedCategory
         {
             get => _selectedCategory;
             set => SetProperty(ref _selectedCategory, value);
@@ -103,29 +93,37 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             get => _totalAmount;
             set => SetProperty(ref _totalAmount, value);
         }
-        
-        public ObservableCollection<OrderItemViewModel> ExistingOrderItems
-        {
-            get => _existingOrderItems;
-            set => SetProperty(ref _existingOrderItems, value);
-        }
-        
-        public ObservableCollection<OrderItemViewModel> NewOrderItems
-        {
-            get => _newOrderItems;
-            set => SetProperty(ref _newOrderItems, value);
-        }
-        
+
         public decimal ExistingOrderAmount
         {
             get => _existingOrderAmount;
             set => SetProperty(ref _existingOrderAmount, value);
         }
-        
+
         public decimal NewOrderAmount
         {
             get => _newOrderAmount;
             set => SetProperty(ref _newOrderAmount, value);
+        }
+
+        public bool HasExistingItems => ExistingOrderItems.Count > 0;
+        public bool HasNewItems => NewOrderItems.Count > 0;
+        public bool HasNoItems => !HasExistingItems && !HasNewItems;
+
+        /// <summary>Total quantity waiting to be sent to the kitchen.</summary>
+        public int PendingKitchenCount => NewOrderItems.Sum(i => i.Quantity);
+
+        public bool IsBusy
+        {
+            get => _isBusy;
+            private set
+            {
+                if (SetProperty(ref _isBusy, value))
+                {
+                    ConfirmOrderCommand.RaiseCanExecuteChanged();
+                    PaymentCommand.RaiseCanExecuteChanged();
+                }
+            }
         }
         #endregion
 
@@ -134,14 +132,16 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public ICommand CategoryClickCommand { get; }
         public ICommand MenuItemClickCommand { get; }
         public ICommand RemoveOrderItemCommand { get; }
-        public ICommand ConfirmOrderCommand { get; }
-        public ICommand PaymentCommand { get; }
+        public DelegateCommand ConfirmOrderCommand { get; }
+        public DelegateCommand PaymentCommand { get; }
         public ICommand IncreaseQuantityCommand { get; }
         public ICommand DecreaseQuantityCommand { get; }
         #endregion
 
         #region Command Handlers
-        private void OnBackToTable()
+        private void OnBackToTable() => NavigateToTables();
+
+        private void NavigateToTables()
         {
             var parameters = new NavigationParameters
             {
@@ -150,35 +150,43 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             _regionManager.RequestNavigate("MainRegion", "TableManagementView", parameters);
         }
 
-        private async Task OnCategoryClickAsync(CategoryViewModel category)
+        private async Task OnCategoryClickAsync(CategoryViewModel? category)
         {
-            System.Diagnostics.Debug.WriteLine($"OnCategoryClickAsync called with category: {category?.CategoryName}");
-            
-            if (category == null) return;
-            
-            // 이전 선택 해제
+            if (category == null)
+            {
+                return;
+            }
+
             if (SelectedCategory != null)
             {
                 SelectedCategory.IsSelected = false;
             }
-            
+
             SelectedCategory = category;
             category.IsSelected = true;
-            System.Diagnostics.Debug.WriteLine($"SelectedCategory set to: {SelectedCategory.CategoryName}");
-            
             await LoadMenuItemsAsync(category.CategoryId);
         }
 
-        private void OnMenuItemClick(MenuItemViewModel menuItem)
+        private void OnMenuItemClick(MenuItemViewModel? menuItem)
         {
-            if (menuItem == null) return;
-            
-            // 새 주문 항목에서만 찾기
+            if (menuItem == null)
+            {
+                return;
+            }
+
+            if (!menuItem.IsAvailable)
+            {
+                _toastService.Show($"{menuItem.ItemName}은(는) 품절입니다.", ToastKind.Warning);
+                return;
+            }
+
             var existingItem = NewOrderItems.FirstOrDefault(x => x.MenuItemId == menuItem.MenuItemId);
             if (existingItem != null)
             {
-                existingItem.Quantity++;
-                existingItem.UpdateSubTotal();
+                if (existingItem.Quantity < OrderItemViewModel.MaxQuantity)
+                {
+                    existingItem.Quantity++;
+                }
             }
             else
             {
@@ -190,67 +198,73 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     Quantity = 1,
                     IsNewItem = true
                 };
-                newItem.PropertyChanged += (s, e) => 
-                {
-                    if (e.PropertyName == nameof(OrderItemViewModel.SubTotal))
-                    {
-                        UpdateTotalAmount();
-                    }
-                };
+                newItem.PropertyChanged += OnNewItemChanged;
                 NewOrderItems.Add(newItem);
             }
-            
+
             UpdateTotalAmount();
-            ((DelegateCommand)ConfirmOrderCommand).RaiseCanExecuteChanged();
-            ((DelegateCommand)PaymentCommand).RaiseCanExecuteChanged();
         }
 
-        private void OnRemoveOrderItem(OrderItemViewModel orderItem)
+        private void OnNewItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (orderItem == null) return;
-            
-            // 새 항목만 삭제 가능
-            if (orderItem.IsNewItem && NewOrderItems.Contains(orderItem))
+            if (e.PropertyName == nameof(OrderItemViewModel.SubTotal))
             {
-                NewOrderItems.Remove(orderItem);
                 UpdateTotalAmount();
-                ((DelegateCommand)ConfirmOrderCommand).RaiseCanExecuteChanged();
-                ((DelegateCommand)PaymentCommand).RaiseCanExecuteChanged();
+                RaisePropertyChanged(nameof(PendingKitchenCount));
             }
         }
-        
-        private void OnIncreaseQuantity(OrderItemViewModel orderItem)
+
+        private void OnRemoveOrderItem(OrderItemViewModel? orderItem)
         {
-            if (orderItem == null || !orderItem.IsNewItem) return;
-            
-            if (orderItem.Quantity < 99)
+            if (orderItem == null || !orderItem.IsNewItem || !NewOrderItems.Contains(orderItem))
+            {
+                return;
+            }
+
+            orderItem.PropertyChanged -= OnNewItemChanged;
+            NewOrderItems.Remove(orderItem);
+            UpdateTotalAmount();
+        }
+
+        private void OnIncreaseQuantity(OrderItemViewModel? orderItem)
+        {
+            if (orderItem is { IsNewItem: true } && orderItem.Quantity < OrderItemViewModel.MaxQuantity)
             {
                 orderItem.Quantity++;
             }
         }
-        
-        private void OnDecreaseQuantity(OrderItemViewModel orderItem)
+
+        // Decreasing below one removes the line, matching what staff expect from a touch stepper.
+        private void OnDecreaseQuantity(OrderItemViewModel? orderItem)
         {
-            if (orderItem == null || !orderItem.IsNewItem) return;
-            
+            if (orderItem is not { IsNewItem: true })
+            {
+                return;
+            }
+
             if (orderItem.Quantity > 1)
             {
                 orderItem.Quantity--;
             }
+            else
+            {
+                OnRemoveOrderItem(orderItem);
+            }
         }
 
-        private async void OnConfirmOrder()
+        /// <summary>
+        /// Sends the new items to the kitchen. Returns true when the order was saved.
+        /// </summary>
+        private async Task<bool> ConfirmOrderAsync()
         {
+            if (!NewOrderItems.Any() || IsBusy)
+            {
+                return false;
+            }
+
+            IsBusy = true;
             try
             {
-                if (!NewOrderItems.Any())
-                {
-                    System.Windows.MessageBox.Show("추가할 주문 항목이 없습니다.", "알림", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                    return;
-                }
-
-                // 새 주문 항목들을 OrderItemDTO로 변환
                 var newOrderItems = NewOrderItems.Select(oi => new OrderItemDTO
                 {
                     MenuItemId = oi.MenuItemId,
@@ -259,23 +273,21 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     UnitPrice = oi.UnitPrice,
                     SubTotal = oi.SubTotal
                 }).ToList();
+                var sentCount = newOrderItems.Sum(i => i.Quantity);
+                var isFirstOrder = _currentOrderId == 0;
 
                 OrderDTO updatedOrder;
-                
-                // 기존 주문이 있으면 항목 추가, 없으면 새 주문 생성
-                if (_currentOrderId > 0)
+                if (!isFirstOrder)
                 {
-                    // 기존 주문에 항목 추가
                     updatedOrder = await _orderService.AddOrderItemsAsync(_currentOrderId, newOrderItems);
                 }
                 else
                 {
-                    // 새 주문 생성
                     var order = await _orderService.GetOrCreateActiveOrderAsync(_currentTableId);
                     _currentOrderId = order.OrderId;
                     updatedOrder = await _orderService.AddOrderItemsAsync(_currentOrderId, newOrderItems);
-                    
-                    // 첫 주문일 때만 테이블 상태 변경
+
+                    // 첫 주문일 때만 테이블을 사용중으로 바꿈
                     await _dbSemaphore.WaitAsync();
                     try
                     {
@@ -294,28 +306,34 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                         _dbSemaphore.Release();
                     }
                 }
-                
-                // 새 항목들을 주방으로 전송 (확정)
+
+                // 새 항목만 주방으로 전송(확정). 주방 출력은 OrderService에서 처리.
                 await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
-                
-                // 새 주문 항목을 기존 주문 항목으로 이동
-                foreach (var item in NewOrderItems)
+
+                foreach (var item in NewOrderItems.ToList())
                 {
+                    item.PropertyChanged -= OnNewItemChanged;
                     item.IsNewItem = false;
                     ExistingOrderItems.Add(item);
                 }
                 NewOrderItems.Clear();
                 UpdateTotalAmount();
-                
-                System.Windows.MessageBox.Show($"주문번호 {updatedOrder.OrderNumber}의 추가 주문이 주방으로 전송되었습니다.", "주문 확정", 
-                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                    
-                // 주방 프린터 출력은 OrderService.ConfirmPendingItemsAsync에서 자동으로 처리됨
+
+                var message = isFirstOrder
+                    ? $"주문 {updatedOrder.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
+                    : $"추가 메뉴 {sentCount}개를 주방으로 보냈습니다.";
+                _toastService.Show(message, ToastKind.Success);
+                return true;
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"주문 처리 중 오류가 발생했습니다: {ex.Message}", "오류", 
-                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                Log.Error(ex, "주문 확정 실패 - TableId: {TableId}, OrderId: {OrderId}", _currentTableId, _currentOrderId);
+                await _dialogService.AlertAsync("주문을 확정하지 못했습니다", ex.Message, DialogTone.Danger);
+                return false;
+            }
+            finally
+            {
+                IsBusy = false;
             }
         }
 
@@ -327,14 +345,14 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 if (NewOrderItems.Any())
                 {
                     var result = System.Windows.MessageBox.Show(
-                        "확정되지 않은 주문이 있습니다. 먼저 주문을 확정하시겠습니까?", 
-                        "주문 확정", 
-                        System.Windows.MessageBoxButton.YesNo, 
+                        "확정되지 않은 주문이 있습니다. 먼저 주문을 확정하시겠습니까?",
+                        "주문 확정",
+                        System.Windows.MessageBoxButton.YesNo,
                         System.Windows.MessageBoxImage.Question);
-                    
+
                     if (result == System.Windows.MessageBoxResult.Yes)
                     {
-                        OnConfirmOrder();
+                        await ConfirmOrderAsync();
                         return;
                     }
                 }
@@ -342,7 +360,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 // 결제할 주문이 없는지 확인
                 if (_currentOrderId == 0 || !ExistingOrderItems.Any())
                 {
-                    System.Windows.MessageBox.Show("결제할 주문이 없습니다.", "알림", 
+                    System.Windows.MessageBox.Show("결제할 주문이 없습니다.", "알림",
                         System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                     return;
                 }
@@ -351,7 +369,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 var currentOrder = await _orderService.GetOrderWithDetailsAsync(_currentOrderId);
                 if (currentOrder == null)
                 {
-                    System.Windows.MessageBox.Show("주문 정보를 찾을 수 없습니다.", "오류", 
+                    System.Windows.MessageBox.Show("주문 정보를 찾을 수 없습니다.", "오류",
                         System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                     return;
                 }
@@ -360,13 +378,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 var paymentViewModel = _containerProvider.Resolve<PaymentViewModel>();
                 paymentViewModel.Order = currentOrder;
                 var paymentDialog = new PaymentDialog { DataContext = paymentViewModel };
-                
+
                 bool paymentProcessed = false;
                 string paymentMethod = "";
+                string? paymentKey = null;
+                string? transactionId = null;
 
-                string paymentKey = null;
-                string transactionId = null;
-                
                 paymentViewModel.PaymentCompleted += (s, args) =>
                 {
                     if (args.IsSuccess)
@@ -393,53 +410,48 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
                     // 결제 처리
                     var completedOrder = await _orderService.ProcessPaymentAsync(_currentOrderId, paymentMethod, paymentKey, transactionId);
-                    
+
                     // UI 초기화
                     ExistingOrderItems.Clear();
                     NewOrderItems.Clear();
                     UpdateTotalAmount();
                     _currentOrderId = 0;
-                    
+
                     System.Windows.MessageBox.Show(
-                        $"주문번호 {completedOrder.OrderNumber}의 결제가 완료되었습니다.\n결제방법: {paymentMethod}", 
-                        "결제 완료", 
-                        System.Windows.MessageBoxButton.OK, 
+                        $"주문번호 {completedOrder.OrderNumber}의 결제가 완료되었습니다.\n결제방법: {paymentMethod}",
+                        "결제 완료",
+                        System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Information);
-                        
+
                     // 영수증 출력
                     var printResult = await _printService.PrintReceiptAsync(completedOrder);
                     if (!printResult)
                     {
                         var retryResult = System.Windows.MessageBox.Show(
-                            "영수증 출력에 실패했습니다. 다시 시도하시겠습니까?", 
-                            "출력 실패", 
-                            System.Windows.MessageBoxButton.YesNo, 
+                            "영수증 출력에 실패했습니다. 다시 시도하시겠습니까?",
+                            "출력 실패",
+                            System.Windows.MessageBoxButton.YesNo,
                             System.Windows.MessageBoxImage.Warning);
-                            
+
                         if (retryResult == System.Windows.MessageBoxResult.Yes)
                         {
                             await _printService.PrintReceiptAsync(completedOrder);
                         }
                     }
-                    
-                    // 테이블 화면으로 돌아가기
-                    var parameters = new NavigationParameters
-                    {
-                        { "spaceId", _currentSpaceId }
-                    };
-                    _regionManager.RequestNavigate("MainRegion", "TableManagementView", parameters);
+
+                    NavigateToTables();
                 }
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "결제 처리 중 오류 - CurrentOrderId: {OrderId}", _currentOrderId);
-                System.Windows.MessageBox.Show($"결제 처리 중 오류가 발생했습니다: {ex.Message}", "오류", 
+                System.Windows.MessageBox.Show($"결제 처리 중 오류가 발생했습니다: {ex.Message}", "오류",
                     System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             }
         }
 
-        private bool CanConfirmOrder() => NewOrderItems.Any();
-        private bool CanPayment() => ExistingOrderItems.Any() || NewOrderItems.Any();
+        private bool CanConfirmOrder() => NewOrderItems.Any() && !IsBusy;
+        private bool CanPayment() => (ExistingOrderItems.Any() || NewOrderItems.Any()) && !IsBusy;
         #endregion
 
         #region Helper Methods
@@ -447,9 +459,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         {
             try
             {
-                // 캐시 서비스 사용 - 이미 동기화 처리됨
                 var categories = await _menuCacheService.GetCategoriesAsync();
-                
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
                 {
                     Categories.Clear();
@@ -461,33 +471,26 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                             CategoryName = category.CategoryName
                         });
                     }
-                    
-                    // Select first category
-                    if (Categories.Any())
+
+                    var first = Categories.FirstOrDefault();
+                    if (first != null)
                     {
-                        var firstCategory = Categories.First();
-                        // OnCategoryClick 내부에서 IsSelected를 설정하므로 여기서는 제거
-                        await OnCategoryClickAsync(firstCategory);
+                        await OnCategoryClickAsync(first);
                     }
                 });
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error loading categories: {ex.Message}");
+                Log.Error(ex, "카테고리 로드 실패");
             }
         }
 
         private async Task LoadMenuItemsAsync(int categoryId)
         {
-            System.Diagnostics.Debug.WriteLine($"LoadMenuItemsAsync called for categoryId: {categoryId}");
-            
             try
             {
-                // 캐시 서비스 사용 - 이미 동기화 처리됨
                 var menuItems = await _menuCacheService.GetMenuItemsByCategoryAsync(categoryId);
-                System.Diagnostics.Debug.WriteLine($"Retrieved {menuItems.Count()} menu items from cache");
-                
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     MenuItems.Clear();
                     foreach (var item in menuItems)
@@ -497,19 +500,15 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                             MenuItemId = item.MenuItemId,
                             ItemName = item.ItemName,
                             Price = item.Price,
-                            Description = item.Description
+                            Description = item.Description ?? string.Empty,
+                            IsAvailable = item.IsAvailable
                         });
                     }
-                    System.Diagnostics.Debug.WriteLine($"Added {MenuItems.Count} items to MenuItems collection");
-                    
-                    // 명시적으로 PropertyChanged 이벤트 발생
-                    RaisePropertyChanged(nameof(MenuItems));
                 });
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error loading menu items: {ex.Message}");
-                System.Diagnostics.Debug.WriteLine($"Stack trace: {ex.StackTrace}");
+                Log.Error(ex, "메뉴 로드 실패 - CategoryId: {CategoryId}", categoryId);
             }
         }
 
@@ -517,59 +516,43 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         {
             try
             {
-                var existingOrder = await _orderService.GetActiveOrderByTableIdAsync(_currentTableId);
-                if (existingOrder != null)
+                OrderDTO? existingOrder;
+                await _dbSemaphore.WaitAsync();
+                try
                 {
-                    _currentOrderId = existingOrder.OrderId;
-                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    existingOrder = await _orderService.GetActiveOrderByTableIdAsync(_currentTableId);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    ExistingOrderItems.Clear();
+                    NewOrderItems.Clear();
+                    _currentOrderId = existingOrder?.OrderId ?? 0;
+
+                    foreach (var detail in existingOrder?.OrderDetails ?? Enumerable.Empty<OrderDetailDTO>())
                     {
-                        ExistingOrderItems.Clear();
-                        NewOrderItems.Clear();
-                        
-                        // 기존 주문 항목 로드 (모든 항목)
-                        foreach (var detail in existingOrder.OrderDetails)
+                        var orderItem = new OrderItemViewModel
                         {
-                            var orderItem = new OrderItemViewModel
-                            {
-                                MenuItemId = detail.MenuItemId,
-                                MenuItemName = detail.MenuItemName,
-                                UnitPrice = detail.UnitPrice,
-                                Quantity = detail.Quantity,
-                                IsNewItem = false
-                            };
-                            orderItem.PropertyChanged += (s, e) => 
-                            {
-                                if (e.PropertyName == nameof(OrderItemViewModel.SubTotal))
-                                {
-                                    UpdateTotalAmount();
-                                }
-                            };
-                            orderItem.UpdateSubTotal();
-                            ExistingOrderItems.Add(orderItem);
-                        }
-                        
-                        UpdateTotalAmount();
-                        ((DelegateCommand)ConfirmOrderCommand).RaiseCanExecuteChanged();
-                        ((DelegateCommand)PaymentCommand).RaiseCanExecuteChanged();
-                    });
-                }
-                else
-                {
-                    // 주문이 없으면 초기화
-                    _currentOrderId = 0;
-                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        ExistingOrderItems.Clear();
-                        NewOrderItems.Clear();
-                        UpdateTotalAmount();
-                        ((DelegateCommand)ConfirmOrderCommand).RaiseCanExecuteChanged();
-                        ((DelegateCommand)PaymentCommand).RaiseCanExecuteChanged();
-                    });
-                }
+                            MenuItemId = detail.MenuItemId,
+                            MenuItemName = detail.MenuItemName,
+                            UnitPrice = detail.UnitPrice,
+                            Quantity = detail.Quantity,
+                            IsNewItem = false
+                        };
+                        orderItem.UpdateSubTotal();
+                        ExistingOrderItems.Add(orderItem);
+                    }
+
+                    UpdateTotalAmount();
+                });
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error loading existing order: {ex.Message}");
+                Log.Error(ex, "기존 주문 로드 실패 - TableId: {TableId}", _currentTableId);
             }
         }
 
@@ -579,52 +562,84 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             NewOrderAmount = NewOrderItems.Sum(x => x.SubTotal);
             TotalAmount = ExistingOrderAmount + NewOrderAmount;
         }
+
+        private void RaiseOrderStateChanged()
+        {
+            RaisePropertyChanged(nameof(HasExistingItems));
+            RaisePropertyChanged(nameof(HasNewItems));
+            RaisePropertyChanged(nameof(HasNoItems));
+            RaisePropertyChanged(nameof(PendingKitchenCount));
+            ConfirmOrderCommand.RaiseCanExecuteChanged();
+            PaymentCommand.RaiseCanExecuteChanged();
+        }
         #endregion
 
-        #region INavigationAware
+        #region Navigation
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
             if (navigationContext.Parameters.ContainsKey("tableId"))
             {
                 _currentTableId = navigationContext.Parameters.GetValue<int>("tableId");
-                if (navigationContext.Parameters.ContainsKey("spaceId"))
-                {
-                    _currentSpaceId = navigationContext.Parameters.GetValue<int>("spaceId");
-                }
-                LoadTableInfoAsync();
+                _currentSpaceId = navigationContext.Parameters.ContainsKey("spaceId")
+                    ? navigationContext.Parameters.GetValue<int>("spaceId")
+                    : 0;
+                TableDisplayName = string.Empty;
+                _ = LoadTableInfoAsync();
             }
         }
 
         public bool IsNavigationTarget(NavigationContext navigationContext) => true;
 
-        public void OnNavigatedFrom(NavigationContext navigationContext) 
+        /// <summary>
+        /// Leaving with unsent items would silently drop them, so ask first.
+        /// </summary>
+        public async void ConfirmNavigationRequest(NavigationContext navigationContext, Action<bool> continuationCallback)
+        {
+            if (!NewOrderItems.Any())
+            {
+                continuationCallback(true);
+                return;
+            }
+
+            var leave = await _dialogService.ConfirmAsync(
+                "주방으로 보내지 않은 메뉴가 있습니다",
+                $"담아 둔 메뉴 {PendingKitchenCount}개가 아직 주방으로 전송되지 않았습니다. 화면을 나가면 담은 메뉴가 사라집니다.",
+                "버리고 나가기",
+                "계속 주문",
+                destructive: true);
+            continuationCallback(leave);
+        }
+
+        public void OnNavigatedFrom(NavigationContext navigationContext)
         {
             // 다른 화면으로 이동할 때 미확정 주문 초기화
+            foreach (var item in NewOrderItems)
+            {
+                item.PropertyChanged -= OnNewItemChanged;
+            }
             NewOrderItems.Clear();
             UpdateTotalAmount();
         }
 
-        private async void LoadTableInfoAsync()
+        private async Task LoadTableInfoAsync()
         {
-            // 테이블 정보와 카테고리를 병렬로 로드
-            var loadTableTask = LoadTableNameAsync();
-            var loadCategoriesTask = LoadCategoriesAsync();
-            var loadExistingOrderTask = LoadExistingOrderAsync();
-            
-            await Task.WhenAll(loadTableTask, loadCategoriesTask, loadExistingOrderTask);
+            // 메뉴 캐시는 별도 스코프의 DbContext를 쓰므로 병렬로 읽고,
+            // 테이블·주문 조회는 같은 DbContext를 공유하므로 순서대로 실행한다.
+            var categoriesTask = LoadCategoriesAsync();
+            await LoadTableNameAsync();
+            await LoadExistingOrderAsync();
+            await categoriesTask;
         }
-        
+
         private async Task LoadTableNameAsync()
         {
             await _dbSemaphore.WaitAsync();
-            
             try
             {
                 var table = await _unitOfWork.TableRepository.GetByIdAsync(_currentTableId);
                 if (table != null)
                 {
                     TableDisplayName = table.TableName;
-                    // spaceId가 설정되지 않은 경우 테이블에서 가져오기
                     if (_currentSpaceId == 0)
                     {
                         _currentSpaceId = table.SpaceId;
@@ -639,14 +654,14 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         #endregion
     }
 
-    #region ViewModels
+    #region Item view models
     public class CategoryViewModel : BindableBase
     {
         private bool _isSelected;
-        
+
         public int CategoryId { get; set; }
-        public string CategoryName { get; set; }
-        
+        public string CategoryName { get; set; } = string.Empty;
+
         public bool IsSelected
         {
             get => _isSelected;
@@ -657,28 +672,31 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
     public class MenuItemViewModel : BindableBase
     {
         public int MenuItemId { get; set; }
-        public string ItemName { get; set; }
+        public string ItemName { get; set; } = string.Empty;
         public decimal Price { get; set; }
-        public string Description { get; set; }
+        public string Description { get; set; } = string.Empty;
+        public bool IsAvailable { get; set; } = true;
         public string PriceDisplay => $"{Price:N0}원";
     }
 
     public class OrderItemViewModel : BindableBase
     {
+        public const int MaxQuantity = 99;
+
         private int _quantity;
         private decimal _subTotal;
         private bool _isNewItem;
 
         public int MenuItemId { get; set; }
-        public string MenuItemName { get; set; }
+        public string MenuItemName { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
-        
+
         public bool IsNewItem
         {
             get => _isNewItem;
             set => SetProperty(ref _isNewItem, value);
         }
-        
+
         public int Quantity
         {
             get => _quantity;
@@ -688,7 +706,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 UpdateSubTotal();
             }
         }
-        
+
         public decimal SubTotal
         {
             get => _subTotal;
