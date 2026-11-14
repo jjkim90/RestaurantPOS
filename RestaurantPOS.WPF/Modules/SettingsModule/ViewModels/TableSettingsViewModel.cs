@@ -5,7 +5,6 @@ using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.TableModule.ViewModels;
-using RestaurantPOS.WPF.Modules.TableModule.Views;
 using Serilog;
 using System.Collections.ObjectModel;
 
@@ -148,7 +147,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
         {
             var form = new SpaceEditDialogViewModel();
             form.Initialize();
-            if (await _dialogService.ShowAsync(new SpaceEditDialog { DataContext = form }) is not SpaceEditDialogViewModel result)
+            if (await _dialogService.ShowAsync(form) is not SpaceEditDialogViewModel result)
             {
                 return;
             }
@@ -170,7 +169,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
 
             var form = new SpaceEditDialogViewModel();
             form.Initialize(space);
-            if (await _dialogService.ShowAsync(new SpaceEditDialog { DataContext = form }) is not SpaceEditDialogViewModel result)
+            if (await _dialogService.ShowAsync(form) is not SpaceEditDialogViewModel result)
             {
                 return;
             }
@@ -227,7 +226,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
 
             var form = new TableEditDialogViewModel();
             form.InitializeForAdd(Tables.Any() ? Tables.Max(t => t.TableNumber) + 1 : 1);
-            if (await _dialogService.ShowAsync(new TableEditDialog { DataContext = form }) is not TableEditDialogViewModel result)
+            if (await _dialogService.ShowAsync(form) is not TableEditDialogViewModel result)
             {
                 return;
             }
@@ -262,7 +261,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
                 TableNumber = table.TableNumber,
                 TableStatus = table.Status
             }));
-            if (await _dialogService.ShowAsync(new TableEditDialog { DataContext = form }) is not TableEditDialogViewModel result)
+            if (await _dialogService.ShowAsync(form) is not TableEditDialogViewModel result)
             {
                 return;
             }

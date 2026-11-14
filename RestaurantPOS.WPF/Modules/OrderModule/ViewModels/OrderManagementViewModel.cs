@@ -1,7 +1,6 @@
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
-using RestaurantPOS.WPF.Modules.OrderModule.Views;
 using Serilog;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
@@ -388,7 +387,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
                 var paymentViewModel = _containerProvider.Resolve<PaymentViewModel>();
                 paymentViewModel.Order = currentOrder;
-                var outcome = await _dialogService.ShowAsync(new PaymentDialogView { DataContext = paymentViewModel }) as PaymentOutcome;
+                var outcome = await _dialogService.ShowAsync(paymentViewModel) as PaymentOutcome;
                 if (outcome is null)
                 {
                     return;

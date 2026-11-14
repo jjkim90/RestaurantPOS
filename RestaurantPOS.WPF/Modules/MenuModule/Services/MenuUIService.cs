@@ -1,7 +1,6 @@
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.MenuModule.ViewModels;
-using RestaurantPOS.WPF.Modules.MenuModule.Views;
 
 namespace RestaurantPOS.WPF.Modules.MenuModule.Services
 {
@@ -25,7 +24,7 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.Services
                 viewModel.SetCategory(category);
             }
 
-            return await _dialogService.ShowAsync(new CategoryEditDialog { DataContext = viewModel }) as CategoryDto;
+            return await _dialogService.ShowAsync(viewModel) as CategoryDto;
         }
 
         public async Task<MenuItemDto?> ShowMenuItemEditDialogAsync(MenuItemDto? menuItem = null, int? defaultCategoryId = null)
@@ -41,7 +40,7 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.Services
                 viewModel.CategoryId = defaultCategoryId.Value;
             }
 
-            return await _dialogService.ShowAsync(new MenuItemEditDialog { DataContext = viewModel }) as MenuItemDto;
+            return await _dialogService.ShowAsync(viewModel) as MenuItemDto;
         }
 
         public Task<bool> ShowDeleteConfirmationAsync(string itemName, string itemType = "항목")

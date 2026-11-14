@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:menuVm="clr-namespace:RestaurantPOS.WPF.Modules.MenuModule.ViewModels"
+                    xmlns:menuViews="clr-namespace:RestaurantPOS.WPF.Modules.MenuModule.Views"
+                    xmlns:orderVm="clr-namespace:RestaurantPOS.WPF.Modules.OrderModule.ViewModels"
+                    xmlns:orderViews="clr-namespace:RestaurantPOS.WPF.Modules.OrderModule.Views"
+                    xmlns:tableVm="clr-namespace:RestaurantPOS.WPF.Modules.TableModule.ViewModels"
+                    xmlns:tableViews="clr-namespace:RestaurantPOS.WPF.Modules.TableModule.Views">
+
+    <!--
+        앱 다이얼로그(IAppDialogService.ShowAsync)에는 뷰모델만 넘기고, 화면은 이 템플릿이 고른다.
+        뷰모델이 뷰를 직접 만들지 않으므로 테스트에서 뷰 없이 다룰 수 있다.
+    -->
+    <DataTemplate DataType="{x:Type orderVm:PaymentViewModel}">
+        <orderViews:PaymentDialogView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type menuVm:CategoryEditDialogViewModel}">
+        <menuViews:CategoryEditDialog />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type menuVm:MenuItemEditDialogViewModel}">
+        <menuViews:MenuItemEditDialog />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type tableVm:SpaceEditDialogViewModel}">
+        <tableViews:SpaceEditDialog />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type tableVm:TableEditDialogViewModel}">
+        <tableViews:TableEditDialog />
+    </DataTemplate>
+</ResourceDictionary>
