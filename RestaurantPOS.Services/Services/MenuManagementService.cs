@@ -1,4 +1,4 @@
-using AutoMapper;
+using RestaurantPOS.Services.Mappings;
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
@@ -14,18 +14,15 @@ namespace RestaurantPOS.Services.Services
     public class MenuManagementService : IMenuManagementService
     {
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IMapper _mapper;
         private readonly IMenuCacheService _menuCacheService;
         private readonly ILogger _logger;
 
         public MenuManagementService(
             IUnitOfWork unitOfWork, 
-            IMapper mapper, 
             IMenuCacheService menuCacheService,
             ILogger logger)
         {
             _unitOfWork = unitOfWork;
-            _mapper = mapper;
             _menuCacheService = menuCacheService;
             _logger = logger;
         }
@@ -42,7 +39,7 @@ namespace RestaurantPOS.Services.Services
                     .OrderBy(c => c.DisplayOrder)
                     .ToListAsync();
 
-                return _mapper.Map<IEnumerable<CategoryDto>>(categories);
+                return categories.Select(x => x.ToDto()).ToList();
             }
             catch (Exception ex)
             {
@@ -59,7 +56,7 @@ namespace RestaurantPOS.Services.Services
                     .Include(c => c.MenuItems.Where(m => !m.IsDeleted))
                     .FirstOrDefaultAsync(c => c.CategoryId == categoryId);
 
-                return category != null ? _mapper.Map<CategoryDto>(category) : null;
+                return category != null ? category.ToDto() : null;
             }
             catch (Exception ex)
             {
@@ -72,7 +69,7 @@ namespace RestaurantPOS.Services.Services
         {
             try
             {
-                var category = _mapper.Map<Category>(categoryDto);
+                var category = categoryDto.ToEntity();
                 category.CreatedAt = DateTime.Now;
 
                 // DisplayOrder가 지정되지 않은 경우에만 자동 설정
@@ -89,7 +86,7 @@ namespace RestaurantPOS.Services.Services
                 _menuCacheService.InvalidateCache();
                 _logger.Information("Category created: {CategoryName}", category.CategoryName);
 
-                return _mapper.Map<CategoryDto>(createdCategory);
+                return createdCategory.ToDto();
             }
             catch (Exception ex)
             {
@@ -118,7 +115,7 @@ namespace RestaurantPOS.Services.Services
                 _menuCacheService.InvalidateCache();
                 _logger.Information("Category updated: {CategoryName}", category.CategoryName);
 
-                return _mapper.Map<CategoryDto>(category);
+                return category.ToDto();
             }
             catch (Exception ex)
             {
@@ -185,7 +182,7 @@ namespace RestaurantPOS.Services.Services
                     .ThenBy(m => m.ItemName)
                     .ToListAsync();
 
-                return _mapper.Map<IEnumerable<MenuItemDto>>(menuItems);
+                return menuItems.Select(x => x.ToDto()).ToList();
             }
             catch (Exception ex)
             {
@@ -205,7 +202,7 @@ namespace RestaurantPOS.Services.Services
                     .OrderBy(m => m.ItemName)
                     .ToListAsync();
 
-                return _mapper.Map<IEnumerable<MenuItemDto>>(menuItems);
+                return menuItems.Select(x => x.ToDto()).ToList();
             }
             catch (Exception ex)
             {
@@ -222,7 +219,7 @@ namespace RestaurantPOS.Services.Services
                     .Include(m => m.Category)
                     .FirstOrDefaultAsync(m => m.MenuItemId == menuItemId);
 
-                return menuItem != null ? _mapper.Map<MenuItemDto>(menuItem) : null;
+                return menuItem != null ? menuItem.ToDto() : null;
             }
             catch (Exception ex)
             {
@@ -235,7 +232,7 @@ namespace RestaurantPOS.Services.Services
         {
             try
             {
-                var menuItem = _mapper.Map<MenuItem>(menuItemDto);
+                var menuItem = menuItemDto.ToEntity();
                 menuItem.CreatedAt = DateTime.Now;
 
                 var createdMenuItem = await _unitOfWork.MenuItemRepository.AddAsync(menuItem);
@@ -249,7 +246,7 @@ namespace RestaurantPOS.Services.Services
                 _menuCacheService.InvalidateCategoryCache(menuItem.CategoryId);
                 _logger.Information("Menu item created: {ItemName}", menuItem.ItemName);
 
-                return _mapper.Map<MenuItemDto>(menuItemWithCategory);
+                return menuItemWithCategory.ToDto();
             }
             catch (Exception ex)
             {
@@ -286,7 +283,7 @@ namespace RestaurantPOS.Services.Services
                 _menuCacheService.InvalidateCategoryCache(menuItem.CategoryId);
                 _logger.Information("Menu item updated: {ItemName}", menuItem.ItemName);
 
-                return _mapper.Map<MenuItemDto>(menuItemWithCategory);
+                return menuItemWithCategory.ToDto();
             }
             catch (Exception ex)
             {

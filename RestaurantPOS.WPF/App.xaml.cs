@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using DryIoc;
+﻿using DryIoc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -13,7 +12,6 @@ using RestaurantPOS.Data.Repositories;
 using RestaurantPOS.Data.Seeders;
 using RestaurantPOS.Services;
 using RestaurantPOS.Services.Services;
-using RestaurantPOS.Services.Mappings;
 using RestaurantPOS.WPF.Infrastructure;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
@@ -129,14 +127,6 @@ namespace RestaurantPOS.WPF
 
             // Seeder 등록
             containerRegistry.RegisterScoped<DatabaseSeeder>();
-
-            // AutoMapper 설정
-            var config = new MapperConfiguration(cfg => {
-                cfg.AddProfile<MappingProfile>();
-                cfg.AddProfile<MenuMappingProfile>();
-            }, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory());
-            var mapper = config.CreateMapper();
-            containerRegistry.RegisterInstance<IMapper>(mapper);
 
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();

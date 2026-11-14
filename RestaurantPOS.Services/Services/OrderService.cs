@@ -1,4 +1,4 @@
-using AutoMapper;
+using RestaurantPOS.Services.Mappings;
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
@@ -15,14 +15,12 @@ namespace RestaurantPOS.Services
     public class OrderService : IOrderService
     {
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IMapper _mapper;
         private readonly IPrintService _printService;
         private readonly ITossPaymentsService? _tossPaymentsService;
 
-        public OrderService(IUnitOfWork unitOfWork, IMapper mapper, IPrintService printService, ITossPaymentsService? tossPaymentsService = null)
+        public OrderService(IUnitOfWork unitOfWork, IPrintService printService, ITossPaymentsService? tossPaymentsService = null)
         {
             _unitOfWork = unitOfWork;
-            _mapper = mapper;
             _printService = printService;
             _tossPaymentsService = tossPaymentsService;
         }
@@ -70,7 +68,7 @@ namespace RestaurantPOS.Services
                 .ThenInclude(od => od.MenuItem)
                 .FirstOrDefaultAsync(o => o.OrderId == order.OrderId);
 
-            return _mapper.Map<OrderDTO>(createdOrder);
+            return createdOrder.ToDto();
         }
 
         public async Task<OrderDTO> GetActiveOrderByTableIdAsync(int tableId)
@@ -83,7 +81,7 @@ namespace RestaurantPOS.Services
                 .OrderByDescending(o => o.OrderDate)  // 가장 최근 주문을 가져오도록 정렬
                 .FirstOrDefaultAsync();
 
-            return order != null ? _mapper.Map<OrderDTO>(order) : null;
+            return order != null ? order.ToDto() : null;
         }
 
         public async Task UpdateOrderStatusAsync(int orderId, string status)
@@ -159,7 +157,7 @@ namespace RestaurantPOS.Services
                     .Include(o => o.PaymentTransactions)
                     .FirstOrDefaultAsync(o => o.OrderId == orderId);
 
-                return _mapper.Map<OrderDTO>(updatedOrder);
+                return updatedOrder.ToDto();
             }
             catch (Exception ex)
             {
@@ -268,7 +266,7 @@ namespace RestaurantPOS.Services
                 .ToListAsync();
 
             // Pending 항목들을 DTO로 변환 (주방 출력용)
-            var pendingItemDTOs = _mapper.Map<List<OrderDetailDTO>>(pendingDetails);
+            var pendingItemDTOs = pendingDetails.Select(x => x.ToDto()).ToList();
 
             // 상태를 Confirmed로 변경
             foreach (var detail in pendingDetails)
@@ -323,7 +321,7 @@ namespace RestaurantPOS.Services
                 .IgnoreQueryFilters() // 삭제된 메뉴 정보도 포함하여 과거 주문 조회 가능
                 .FirstOrDefaultAsync(o => o.OrderId == orderId);
 
-            return order != null ? _mapper.Map<OrderDTO>(order) : null;
+            return order != null ? order.ToDto() : null;
         }
 
         public async Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId)
@@ -333,7 +331,7 @@ namespace RestaurantPOS.Services
                 .Where(od => od.OrderId == orderId && od.Status == OrderDetailStatus.Pending)
                 .ToListAsync();
 
-            return _mapper.Map<IEnumerable<OrderDetailDTO>>(pendingDetails);
+            return pendingDetails.Select(x => x.ToDto()).ToList();
         }
 
         public async Task<IEnumerable<OrderDetailDTO>> GetConfirmedOrderDetailsAsync(int orderId)
@@ -343,7 +341,7 @@ namespace RestaurantPOS.Services
                 .Where(od => od.OrderId == orderId && od.Status == OrderDetailStatus.Confirmed)
                 .ToListAsync();
 
-            return _mapper.Map<IEnumerable<OrderDetailDTO>>(confirmedDetails);
+            return confirmedDetails.Select(x => x.ToDto()).ToList();
         }
 
         // 복합 결제 관련 메서드들
@@ -433,7 +431,7 @@ namespace RestaurantPOS.Services
             await _unitOfWork.PaymentTransactionRepository.AddAsync(transaction);
             await _unitOfWork.SaveChangesAsync();
             
-            return _mapper.Map<PaymentTransactionDTO>(transaction);
+            return transaction.ToDto();
         }
 
         public async Task<List<PaymentTransactionDTO>> GetOrderPaymentTransactionsAsync(int orderId)
@@ -443,7 +441,7 @@ namespace RestaurantPOS.Services
                 .OrderBy(pt => pt.PaymentDate)
                 .ToListAsync();
                 
-            return _mapper.Map<List<PaymentTransactionDTO>>(transactions);
+            return transactions.Select(x => x.ToDto()).ToList();
         }
 
         public async Task<bool> HasCompletedPaymentsAsync(int orderId)
@@ -570,7 +568,7 @@ namespace RestaurantPOS.Services
                 await _unitOfWork.SaveChangesAsync();
                 await _unitOfWork.CommitTransactionAsync();
 
-                return _mapper.Map<PaymentTransactionDTO>(newTransaction);
+                return newTransaction.ToDto();
             }
             catch (Exception ex)
             {

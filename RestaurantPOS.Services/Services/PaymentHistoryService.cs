@@ -1,4 +1,4 @@
-using AutoMapper;
+using RestaurantPOS.Services.Mappings;
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
@@ -13,12 +13,10 @@ namespace RestaurantPOS.Services.Services
     public class PaymentHistoryService : IPaymentHistoryService
     {
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IMapper _mapper;
 
-        public PaymentHistoryService(IUnitOfWork unitOfWork, IMapper mapper)
+        public PaymentHistoryService(IUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
-            _mapper = mapper;
         }
 
         public async Task<(List<PaymentHistoryDTO> Items, int TotalCount)> GetPaymentHistoryAsync(PaymentHistoryFilterDTO filter)
@@ -99,7 +97,7 @@ namespace RestaurantPOS.Services.Services
 
             await _unitOfWork.SaveChangesAsync();
 
-            return _mapper.Map<PaymentTransactionDTO>(transaction);
+            return transaction.ToDto();
         }
 
         public async Task<PaymentTransactionDTO> ConfirmCancellationAsync(int paymentTransactionId, PaymentCancelResultDTO result)
@@ -124,7 +122,7 @@ namespace RestaurantPOS.Services.Services
             transaction.UpdatedAt = DateTime.Now;
             await _unitOfWork.SaveChangesAsync();
 
-            return _mapper.Map<PaymentTransactionDTO>(transaction);
+            return transaction.ToDto();
         }
 
         public async Task<PaymentTransactionDTO> MarkCancellationFailedAsync(int paymentTransactionId, string errorMessage)
@@ -140,7 +138,7 @@ namespace RestaurantPOS.Services.Services
 
             await _unitOfWork.SaveChangesAsync();
 
-            return _mapper.Map<PaymentTransactionDTO>(transaction);
+            return transaction.ToDto();
         }
 
         public async Task<List<PaymentTransactionDTO>> GetFailedSyncTransactionsAsync()
@@ -151,7 +149,7 @@ namespace RestaurantPOS.Services.Services
                 .Take(10) // 한 번에 10개씩 처리
                 .ToListAsync();
 
-            return _mapper.Map<List<PaymentTransactionDTO>>(failedTransactions);
+            return failedTransactions.Select(x => x.ToDto()).ToList();
         }
 
         public async Task<PaymentTransactionDTO> UpdateSyncStatusAsync(int paymentTransactionId, string syncStatus)
@@ -165,7 +163,7 @@ namespace RestaurantPOS.Services.Services
 
             await _unitOfWork.SaveChangesAsync();
 
-            return _mapper.Map<PaymentTransactionDTO>(transaction);
+            return transaction.ToDto();
         }
 
         public async Task<decimal> GetTotalSalesAsync(PaymentHistoryFilterDTO filter)
@@ -235,8 +233,8 @@ namespace RestaurantPOS.Services.Services
                 OrderDate = order.OrderDate,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.Status,
-                OrderDetails = _mapper.Map<List<OrderDetailDTO>>(order.OrderDetails),
-                PaymentTransactions = _mapper.Map<List<PaymentTransactionDTO>>(order.PaymentTransactions)
+                OrderDetails = order.OrderDetails.Select(x => x.ToDto()).ToList(),
+                PaymentTransactions = order.PaymentTransactions.Select(x => x.ToDto()).ToList()
             };
 
             return dto;

@@ -1,4 +1,4 @@
-using AutoMapper;
+using RestaurantPOS.Services.Mappings;
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
@@ -14,12 +14,10 @@ namespace RestaurantPOS.Services
     public class TableService : ITableService
     {
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IMapper _mapper;
 
-        public TableService(IUnitOfWork unitOfWork, IMapper mapper)
+        public TableService(IUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
-            _mapper = mapper;
         }
 
         #region Space Management
@@ -33,13 +31,13 @@ namespace RestaurantPOS.Services
 
             foreach (var space in spaces)
             {
-                var spaceDto = _mapper.Map<SpaceDto>(space);
+                var spaceDto = space.ToDto();
                 var tables = await _unitOfWork.TableRepository.Query()
                     .AsNoTracking()
                     .Where(t => t.SpaceId == space.SpaceId)
                     .ToListAsync();
                 spaceDto.TableCount = tables.Count();
-                spaceDto.Tables = _mapper.Map<List<TableDto>>(tables);
+                spaceDto.Tables = tables.Select(x => x.ToDto()).ToList();
                 spaceDtos.Add(spaceDto);
             }
 
@@ -54,12 +52,12 @@ namespace RestaurantPOS.Services
             if (space == null)
                 throw new InvalidOperationException($"Space with ID {spaceId} not found.");
 
-            var spaceDto = _mapper.Map<SpaceDto>(space);
+            var spaceDto = space.ToDto();
             var tables = await _unitOfWork.TableRepository.Query()
                 .AsNoTracking()
                 .Where(t => t.SpaceId == spaceId)
                 .ToListAsync();
-            spaceDto.Tables = _mapper.Map<List<TableDto>>(tables);
+            spaceDto.Tables = tables.Select(x => x.ToDto()).ToList();
             spaceDto.TableCount = tables.Count();
 
             return spaceDto;
@@ -83,7 +81,7 @@ namespace RestaurantPOS.Services
             await _unitOfWork.SpaceRepository.AddAsync(space);
             await _unitOfWork.SaveChangesAsync();
 
-            return _mapper.Map<SpaceDto>(space);
+            return space.ToDto();
         }
 
         public async Task<SpaceDto> UpdateSpaceAsync(int spaceId, UpdateSpaceDto updateSpaceDto)
@@ -196,7 +194,7 @@ namespace RestaurantPOS.Services
             var tableDtos = new List<TableDto>();
             foreach (var table in tables)
             {
-                var tableDto = _mapper.Map<TableDto>(table);
+                var tableDto = table.ToDto();
                 
                 // 현재 주문 정보 조회
                 if (table.TableStatus == TableStatus.Occupied)
@@ -243,7 +241,7 @@ namespace RestaurantPOS.Services
             if (table == null)
                 throw new InvalidOperationException($"Table with ID {tableId} not found.");
 
-            var tableDto = _mapper.Map<TableDto>(table);
+            var tableDto = table.ToDto();
             
             // Space 정보 추가
             var space = await _unitOfWork.SpaceRepository.Query()
