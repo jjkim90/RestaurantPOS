@@ -396,14 +396,7 @@ namespace RestaurantPOS.Services
                 await _unitOfWork.SaveChangesAsync();
                 await _unitOfWork.CommitTransactionAsync();
                 
-                // 영수증 출력
-                if (order.Status == "Completed")
-                {
-                    var orderDto = await GetOrderWithDetailsAsync(orderId);
-                    await _printService.PrintReceiptAsync(orderDto);
-                    return orderDto;
-                }
-                
+                // 영수증은 결제 화면이 출력한다(실패 시 다시 출력을 묻기 위해). 여기서도 출력하면 두 장이 나온다.
                 return await GetOrderWithDetailsAsync(orderId);
             }
             catch

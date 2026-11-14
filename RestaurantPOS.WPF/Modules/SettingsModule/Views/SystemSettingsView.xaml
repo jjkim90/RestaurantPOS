@@ -39,6 +39,40 @@
                 </DockPanel>
             </Border>
 
+            <!-- Print mode -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton Style="{StaticResource PosToggleChip}" GroupName="PrintMode" IsChecked="{Binding IsPrintPreview, Mode=OneWay}"
+                                     Command="{Binding SelectPrintModeCommand}" CommandParameter="Preview" AutomationProperties.Name="미리보기">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="DocumentSearch24" FontSize="18" />
+                                <TextBlock Margin="6,0,0,0" Text="미리보기" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource PosToggleChip}" GroupName="PrintMode" IsChecked="{Binding IsPrintPrinter, Mode=OneWay}"
+                                     Command="{Binding SelectPrintModeCommand}" CommandParameter="Printer" AutomationProperties.Name="프린터">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Print24" FontSize="18" />
+                                <TextBlock Margin="6,0,0,0" Text="프린터" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource PosToggleChip}" GroupName="PrintMode" IsChecked="{Binding IsPrintOff, Mode=OneWay}"
+                                     Command="{Binding SelectPrintModeCommand}" CommandParameter="Off" AutomationProperties.Name="끄기">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="SubtractCircle24" FontSize="18" />
+                                <TextBlock Margin="6,0,0,0" Text="끄기" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="출력 방식" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                                   Text="영수증과 주방 주문서를 보낼 곳입니다. 미리보기는 프린터 없이 화면에 띄웁니다." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- About -->
             <Border Style="{StaticResource PosCard}" Padding="24,20">
                 <StackPanel>

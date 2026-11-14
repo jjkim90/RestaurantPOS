@@ -84,7 +84,7 @@
                             <ui:SymbolIcon Symbol="Settings24" FontSize="22" Foreground="{DynamicResource PosPrimaryTextBrush}" />
                             <StackPanel Margin="12,0,0,0">
                                 <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="시스템 설정" />
-                                <TextBlock Style="{StaticResource PosTextCaption}" Text="화면 테마·앱 정보" />
+                                <TextBlock Style="{StaticResource PosTextCaption}" Text="테마·출력 방식·앱 정보" />
                             </StackPanel>
                         </StackPanel>
                     </Button>

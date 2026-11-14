@@ -16,6 +16,7 @@ using RestaurantPOS.WPF.Infrastructure;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
 using RestaurantPOS.WPF.Infrastructure.Preferences;
+using RestaurantPOS.WPF.Infrastructure.Printing;
 using RestaurantPOS.WPF.Modules.OrderModule.Services;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
@@ -43,7 +44,14 @@ namespace RestaurantPOS.WPF
                 System.Diagnostics.Debug.WriteLine("CreateShell 시작");
                 
                 // 저장된 화면 테마(기본 라이트)로 디자인 토큰 팔레트와 WPF-UI 테마 적용
-                Container.Resolve<IThemeService>().Apply(Container.Resolve<IUserPreferences>().Theme);
+                var preferences = Container.Resolve<IUserPreferences>();
+                Container.Resolve<IThemeService>().Apply(preferences.Theme);
+
+                // 시스템 설정에서 고른 출력 방식이 있으면 설정 파일(Printing:Mode)보다 우선한다.
+                if (preferences.PrintMode is { } printMode)
+                {
+                    Container.Resolve<IPrintService>().Mode = printMode;
+                }
                 
                 var mainWindow = Container.Resolve<MainWindow>();
                 System.Diagnostics.Debug.WriteLine($"MainWindow 생성 완료: {mainWindow != null}");
@@ -141,6 +149,7 @@ namespace RestaurantPOS.WPF
             containerRegistry.RegisterScoped<ITableService, TableService>();
             containerRegistry.RegisterSingleton<IMenuCacheService, MenuCacheService>();
             containerRegistry.RegisterScoped<IOrderService, OrderService>();
+            containerRegistry.RegisterSingleton<IPrintPreview, PrintPreviewHost>();
             containerRegistry.RegisterSingleton<IPrintService, PrintService>();
             containerRegistry.RegisterScoped<IMenuManagementService, MenuManagementService>();
             containerRegistry.RegisterScoped<IPaymentHistoryService, PaymentHistoryService>();

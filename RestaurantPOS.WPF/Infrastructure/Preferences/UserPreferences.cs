@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using RestaurantPOS.Core.Enums;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using Serilog;
 
@@ -9,6 +10,9 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
     public interface IUserPreferences
     {
         AppTheme Theme { get; set; }
+
+        /// <summary>시스템 설정에서 고른 출력 방식. 고른 적이 없으면 null(설정 파일 값을 따름).</summary>
+        PrintMode? PrintMode { get; set; }
 
         void Save();
     }
@@ -35,6 +39,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
         {
             get => _data.Theme;
             set => _data.Theme = value;
+        }
+
+        public PrintMode? PrintMode
+        {
+            get => _data.PrintMode;
+            set => _data.PrintMode = value;
         }
 
         public void Save()
@@ -69,6 +79,8 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
         private sealed class Data
         {
             public AppTheme Theme { get; set; } = AppTheme.Light;
+
+            public PrintMode? PrintMode { get; set; }
         }
     }
 }

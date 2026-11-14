@@ -1,4 +1,5 @@
 using RestaurantPOS.Core.DTOs;
+using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
 using Microsoft.Extensions.Configuration;
 using System;
@@ -20,43 +21,50 @@ namespace RestaurantPOS.Services
         private const string STORE_PHONE = "Tel: 02-1234-5678";
         private const string SEPARATOR_LINE = "=====================================";
         private const string DASH_LINE = "-------------------------------------";
-        private readonly bool _disablePrinting;
+        private const double KITCHEN_RULE_FONT_SIZE = 12; // 주방 주문서 본문(14pt)에서도 구분선이 한 줄에 들어가게
+        private readonly IPrintPreview? _preview;
 
-        public PrintService(IConfiguration? configuration = null)
+        public PrintService(IConfiguration? configuration = null, IPrintPreview? preview = null)
         {
-            _disablePrinting = configuration?.GetValue<bool>("PrinterSettings:DisablePrinting") ?? false;
+            _preview = preview;
+            Mode = ReadMode(configuration);
         }
 
-        public async Task<bool> PrintReceiptAsync(OrderDTO order)
+        /// <summary>현재 출력 방식. 시스템 설정에서 바꾸면 다음 출력부터 바로 반영된다.</summary>
+        public PrintMode Mode { get; set; }
+
+        /// <summary>
+        /// Printing:Mode(Printer·Preview·Off)를 읽는다. 값이 없으면 이전 설정 PrinterSettings:DisablePrinting을 따르고,
+        /// 그것도 없으면 프린터 없이 시연할 수 있도록 미리보기로 둔다.
+        /// </summary>
+        public static PrintMode ReadMode(IConfiguration? configuration)
         {
-            if (_disablePrinting)
+            var text = configuration?["Printing:Mode"];
+            if (!string.IsNullOrWhiteSpace(text) && Enum.TryParse<PrintMode>(text.Trim(), true, out var mode) && Enum.IsDefined(mode))
             {
-                Log.Information("영수증 출력 건너뜀 - DisablePrinting 활성화, OrderNumber: {OrderNumber}", order.OrderNumber);
-                return true;
+                return mode;
             }
 
-            return await PrintReceiptInternalAsync(order, false);
+            if (configuration?.GetValue<bool>("PrinterSettings:DisablePrinting") == true)
+            {
+                return PrintMode.Off;
+            }
+
+            return PrintMode.Preview;
         }
 
-        public async Task<bool> ReprintReceiptAsync(OrderDTO order)
+        public Task<bool> PrintReceiptAsync(OrderDTO order)
         {
-            if (_disablePrinting)
-            {
-                Log.Information("영수증 재출력 건너뜀 - DisablePrinting 활성화, OrderNumber: {OrderNumber}", order.OrderNumber);
-                return true;
-            }
-
-            return await PrintReceiptInternalAsync(order, true);
+            return OutputAsync($"영수증 - {order.OrderNumber}", "영수증", () => CreateReceiptDocument(order));
         }
 
-        public async Task<bool> PrintReceiptForPaymentHistoryAsync(PaymentHistoryDTO paymentHistory)
+        public Task<bool> ReprintReceiptAsync(OrderDTO order)
         {
-            if (_disablePrinting)
-            {
-                Log.Information("결제내역 영수증 출력 건너뜀 - DisablePrinting 활성화, OrderNumber: {OrderNumber}", paymentHistory.OrderNumber);
-                return true;
-            }
+            return OutputAsync($"영수증 - {order.OrderNumber} (재출력)", "영수증 재출력", () => CreateReceiptDocument(order, true));
+        }
 
+        public Task<bool> PrintReceiptForPaymentHistoryAsync(PaymentHistoryDTO paymentHistory)
+        {
             // PaymentHistoryDTO를 OrderDTO로 변환
             var order = new OrderDTO
             {
@@ -74,48 +82,69 @@ namespace RestaurantPOS.Services
                 PaymentTransactions = paymentHistory.PaymentTransactions
             };
 
-            return await PrintReceiptInternalAsync(order, true, paymentHistory.PaymentTransactions);
+            return OutputAsync($"영수증 - {order.OrderNumber} (재출력)", "영수증 재출력",
+                () => CreateReceiptDocument(order, true, paymentHistory.PaymentTransactions));
         }
 
-        private async Task<bool> PrintReceiptInternalAsync(OrderDTO order, bool isReprint, List<PaymentTransactionDTO> paymentTransactions = null)
+        public Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems)
         {
+            var items = newItems.ToList();
+
+            // 이미 주방에 보낸 메뉴가 있으면 이번 주문서는 추가분이다. 주문서에는 이번에 보내는 메뉴만 찍는다.
+            var isAddition = (order.OrderDetails?.Count ?? 0) > items.Count;
+            return OutputAsync($"주방주문서 - {order.OrderNumber}", isAddition ? "주방 주문서 (추가)" : "주방 주문서",
+                () => CreateKitchenOrderDocument(order, items, isAddition));
+        }
+
+        /// <summary>
+        /// 문서를 만들어 출력 방식대로 내보낸다. FlowDocument와 PrintDialog는 UI 스레드에서만 다룰 수 있다.
+        /// 미리보기는 창을 띄우고 바로 돌아오므로 주문·결제 처리를 막지 않는다.
+        /// </summary>
+        private Task<bool> OutputAsync(string jobName, string previewTitle, Func<FlowDocument> createDocument)
+        {
+            var mode = Mode;
+            if (mode == PrintMode.Off || (mode == PrintMode.Preview && _preview == null))
+            {
+                Log.Information("출력 건너뜀({Mode}) - {Job}", mode, jobName);
+                return Task.FromResult(true);
+            }
+
             try
             {
-                // UI 스레드에서 실행되어야 함
-                var tcs = new TaskCompletionSource<bool>();
-                
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    try
+                    var document = createDocument();
+                    if (mode == PrintMode.Preview)
                     {
-                        var document = CreateReceiptDocument(order, isReprint, paymentTransactions);
-                        var printDialog = new PrintDialog();
-
-                        // 영수증 용지 크기 설정 (80mm x 297mm)
-                        printDialog.PrintTicket.PageMediaSize = new System.Printing.PageMediaSize(
-                            80 * 96 / 25.4,  // 80mm를 인치로 변환 후 DPI(96) 적용
-                            297 * 96 / 25.4); // 297mm를 인치로 변환 후 DPI(96) 적용
-
-                        // 다이얼로그 없이 기본 프린터로 바로 출력
-                        printDialog.PrintDocument(
-                            ((IDocumentPaginatorSource)document).DocumentPaginator,
-                            $"영수증 - {order.OrderNumber}{(isReprint ? " (재출력)" : "")}");
-                        tcs.SetResult(true);
+                        _preview!.Show(previewTitle, document);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        System.Diagnostics.Debug.WriteLine($"영수증 출력 오류: {ex.Message}");
-                        tcs.SetException(ex);
+                        PrintToDefaultPrinter(document, jobName);
                     }
                 });
-                
-                return await tcs.Task;
+
+                Log.Information("출력({Mode}) - {Job}", mode, jobName);
+                return Task.FromResult(true);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"영수증 출력 오류: {ex.Message}");
-                return false;
+                Log.Error(ex, "출력 실패({Mode}) - {Job}", mode, jobName);
+                return Task.FromResult(false);
             }
+        }
+
+        private static void PrintToDefaultPrinter(FlowDocument document, string jobName)
+        {
+            var printDialog = new PrintDialog();
+
+            // 영수증 용지 크기 설정 (80mm x 297mm)
+            printDialog.PrintTicket.PageMediaSize = new System.Printing.PageMediaSize(
+                80 * 96 / 25.4,  // 80mm를 인치로 변환 후 DPI(96) 적용
+                297 * 96 / 25.4); // 297mm를 인치로 변환 후 DPI(96) 적용
+
+            // 다이얼로그 없이 기본 프린터로 바로 출력
+            printDialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, jobName);
         }
 
         private FlowDocument CreateReceiptDocument(OrderDTO order, bool isReprint = false, List<PaymentTransactionDTO> paymentTransactions = null)
@@ -259,13 +288,17 @@ namespace RestaurantPOS.Services
                 Margin = new Thickness(0, 5, 0, 5)
             };
 
-            var totalText = $"합계:{new string(' ', 20)}";
-            var amount = $"{order.TotalAmount.ToString("N0")}원";
-            var spacing = 35 - totalText.Length - amount.Length;
-            if (spacing > 0) totalText += new string(' ', spacing);
-
-            total.Inlines.Add(new Run(totalText + amount));
-            document.Blocks.Add(total);
+            // 합계는 왼쪽, 금액은 오른쪽 끝에 맞춘다.
+            var table = new Table { CellSpacing = 0, Margin = total.Margin, FontWeight = total.FontWeight, FontSize = total.FontSize };
+            table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            var row = new TableRow();
+            row.Cells.Add(new TableCell(new Paragraph(new Run("합계"))));
+            row.Cells.Add(new TableCell(new Paragraph(new Run($"{order.TotalAmount:N0}원")) { TextAlignment = TextAlignment.Right }));
+            var rows = new TableRowGroup();
+            rows.Rows.Add(row);
+            table.RowGroups.Add(rows);
+            document.Blocks.Add(table);
             document.Blocks.Add(new Paragraph(new Run(DASH_LINE)));
         }
 
@@ -276,7 +309,14 @@ namespace RestaurantPOS.Services
                 Margin = new Thickness(0, 5, 0, 5)
             };
 
-            payment.Inlines.Add(new Run($"결제방법: {order.PaymentMethod ?? "미정"}\n"));
+            var method = order.PaymentMethod switch
+            {
+                "Cash" => "현금",
+                "Card" => "카드",
+                null or "" => "미정",
+                var other => other
+            };
+            payment.Inlines.Add(new Run($"결제방법: {method}\n"));
             if (order.PaymentDate.HasValue)
             {
                 payment.Inlines.Add(new Run($"결제일시: {order.PaymentDate.Value:yyyy-MM-dd HH:mm:ss}"));
@@ -360,54 +400,7 @@ namespace RestaurantPOS.Services
             document.Blocks.Add(footer);
         }
 
-        public async Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems)
-        {
-            if (_disablePrinting)
-            {
-                Log.Information("주방 주문서 출력 건너뜀 - DisablePrinting 활성화, OrderNumber: {OrderNumber}", order.OrderNumber);
-                return true;
-            }
-
-            try
-            {
-                // UI 스레드에서 실행되어야 함
-                var tcs = new TaskCompletionSource<bool>();
-                
-                Application.Current.Dispatcher.Invoke(() =>
-                {
-                    try
-                    {
-                        var document = CreateKitchenOrderDocument(order, newItems);
-                        var printDialog = new PrintDialog();
-
-                        // 주방 프린터용 용지 크기 설정 (80mm x 297mm)
-                        printDialog.PrintTicket.PageMediaSize = new System.Printing.PageMediaSize(
-                            80 * 96 / 25.4,  // 80mm를 인치로 변환 후 DPI(96) 적용
-                            297 * 96 / 25.4); // 297mm를 인치로 변환 후 DPI(96) 적용
-
-                        // 주방 프린터는 다이얼로그 없이 바로 출력
-                        printDialog.PrintDocument(
-                            ((IDocumentPaginatorSource)document).DocumentPaginator,
-                            $"주방주문서 - {order.OrderNumber}");
-                        tcs.SetResult(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"주방 프린터 출력 오류: {ex.Message}");
-                        tcs.SetException(ex);
-                    }
-                });
-                
-                return await tcs.Task;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"주방 프린터 출력 오류: {ex.Message}");
-                return false;
-            }
-        }
-
-        private FlowDocument CreateKitchenOrderDocument(OrderDTO order, IEnumerable<OrderDetailDTO> newItems)
+        private FlowDocument CreateKitchenOrderDocument(OrderDTO order, IEnumerable<OrderDetailDTO> newItems, bool isAddition)
         {
             var document = new FlowDocument
             {
@@ -419,7 +412,7 @@ namespace RestaurantPOS.Services
                 FontSize = 14      // 주방에서 읽기 쉽도록 크게 설정
             };
 
-            AddKitchenHeader(document);
+            AddKitchenHeader(document, isAddition);
             AddKitchenOrderInfo(document, order);
             AddKitchenOrderItems(document, newItems);
             AddKitchenFooter(document);
@@ -427,7 +420,7 @@ namespace RestaurantPOS.Services
             return document;
         }
 
-        private void AddKitchenHeader(FlowDocument document)
+        private void AddKitchenHeader(FlowDocument document, bool isAddition)
         {
             var header = new Paragraph
             {
@@ -435,9 +428,13 @@ namespace RestaurantPOS.Services
                 Margin = new Thickness(0, 0, 0, 10)
             };
 
-            header.Inlines.Add(new Run(SEPARATOR_LINE + "\n"));
+            header.Inlines.Add(new Run(SEPARATOR_LINE + "\n") { FontSize = KITCHEN_RULE_FONT_SIZE });
             header.Inlines.Add(new Run("[ 주방 주문서 ]") { FontSize = 18, FontWeight = FontWeights.Bold });
-            header.Inlines.Add(new Run("\n" + SEPARATOR_LINE));
+            if (isAddition)
+            {
+                header.Inlines.Add(new Run("\n추가 주문") { FontSize = 16, FontWeight = FontWeights.Bold });
+            }
+            header.Inlines.Add(new Run("\n" + SEPARATOR_LINE) { FontSize = KITCHEN_RULE_FONT_SIZE });
 
             document.Blocks.Add(header);
         }
@@ -455,7 +452,7 @@ namespace RestaurantPOS.Services
             info.Inlines.Add(new Run($"시간: {DateTime.Now:HH:mm:ss}"));
 
             document.Blocks.Add(info);
-            document.Blocks.Add(new Paragraph(new Run(DASH_LINE)));
+            document.Blocks.Add(new Paragraph(new Run(DASH_LINE) { FontSize = KITCHEN_RULE_FONT_SIZE }));
         }
 
         private void AddKitchenOrderItems(FlowDocument document, IEnumerable<OrderDetailDTO> newItems)
@@ -505,7 +502,7 @@ namespace RestaurantPOS.Services
                 Margin = new Thickness(0, 10, 0, 0)
             };
 
-            footer.Inlines.Add(new Run("\n" + SEPARATOR_LINE));
+            footer.Inlines.Add(new Run("\n" + SEPARATOR_LINE) { FontSize = KITCHEN_RULE_FONT_SIZE });
 
             document.Blocks.Add(footer);
         }

@@ -3,10 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dialogs="clr-namespace:RestaurantPOS.WPF.Infrastructure.Dialogs"
              xmlns:views="clr-namespace:RestaurantPOS.WPF.Controls.Dialogs"
+             xmlns:printing="clr-namespace:RestaurantPOS.WPF.Infrastructure.Printing"
              Focusable="False">
     <UserControl.Resources>
         <DataTemplate DataType="{x:Type dialogs:MessageDialogViewModel}">
             <views:MessageDialogView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type printing:PrintPreviewViewModel}">
+            <views:PrintPreviewView />
         </DataTemplate>
     </UserControl.Resources>
 
