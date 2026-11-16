@@ -215,7 +215,9 @@ namespace RestaurantPOS.Services
                         tableDto.OccupiedSince = activeOrder.OrderDate;
                         
                         // 주문 상세 정보 추가 (메뉴 미리보기용)
+                        // 취소한 메뉴는 카드 요약(메뉴 수, 대표 메뉴)에서 뺀다. 금액은 주문 합계가 이미 취소분을 뺀 값이다.
                         tableDto.CurrentOrderDetails = activeOrder.OrderDetails
+                            .Where(od => od.Status != OrderDetailStatus.Cancelled)
                             .Select(od => new Core.DTOs.OrderDetailDto
                             {
                                 MenuItemName = od.MenuItem?.ItemName ?? "삭제된 메뉴",

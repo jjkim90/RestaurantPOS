@@ -26,6 +26,15 @@ namespace RestaurantPOS.Tests.Infrastructure
             return Task.FromResult(KitchenPrintResults.Count == 0 || KitchenPrintResults.Dequeue());
         }
 
+        /// <summary>주방으로 간 취소 주문서(주문, 취소 항목, 사유).</summary>
+        public List<(OrderDTO Order, List<OrderDetailDTO> Items, string Reason)> KitchenCancels { get; } = new();
+
+        public Task<bool> PrintKitchenCancelAsync(OrderDTO order, IEnumerable<OrderDetailDTO> cancelledItems, string reason)
+        {
+            KitchenCancels.Add((order, cancelledItems.ToList(), reason));
+            return Task.FromResult(KitchenPrintResults.Count == 0 || KitchenPrintResults.Dequeue());
+        }
+
         public Task<bool> PrintReceiptAsync(OrderDTO order)
         {
             Receipts.Add(order);
@@ -64,6 +73,34 @@ namespace RestaurantPOS.Tests.Infrastructure
             if (Enabled)
             {
                 throw new InvalidOperationException("조회 실패(테스트)");
+            }
+        }
+    }
+
+    /// <summary>조건에 맞는 저장을 실패시켜, 여러 단계로 된 처리가 부분 저장 없이 되돌아가는지 확인한다.</summary>
+    public sealed class FailSaveInterceptor : SaveChangesInterceptor
+    {
+        /// <summary>저장 직전의 컨텍스트를 보고 true를 돌려주면 그 저장을 실패시킨다. null이면 아무것도 하지 않는다.</summary>
+        public Func<DbContext, bool>? When { get; set; }
+
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            ThrowIfMatched(eventData.Context);
+            return base.SavingChanges(eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfMatched(eventData.Context);
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        private void ThrowIfMatched(DbContext? context)
+        {
+            if (context != null && When?.Invoke(context) == true)
+            {
+                throw new InvalidOperationException("저장 실패(테스트)");
             }
         }
     }

@@ -12,6 +12,9 @@ namespace RestaurantPOS.Core.Interfaces
 
         Task<bool> PrintReceiptAsync(OrderDTO order);
         Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems);
+
+        /// <summary>주방에 "이 메뉴는 만들지 마세요"를 알리는 취소 주문서.</summary>
+        Task<bool> PrintKitchenCancelAsync(OrderDTO order, IEnumerable<OrderDetailDTO> cancelledItems, string reason);
         Task<bool> ReprintReceiptAsync(OrderDTO order);
         Task<bool> PrintReceiptForPaymentHistoryAsync(PaymentHistoryDTO paymentHistory);
     }

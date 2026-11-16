@@ -250,13 +250,139 @@ namespace RestaurantPOS.Services
             // 주문 총액 업데이트
             var allDetails = await _unitOfWork.OrderDetailRepository
                 .FindAsync(od => od.OrderId == orderId);
-            order.TotalAmount = allDetails.Sum(od => od.SubTotal);
+            order.TotalAmount = ActiveTotal(allDetails);
             order.UpdatedAt = DateTime.Now;
             _unitOfWork.OrderRepository.Update(order);
 
             await _unitOfWork.SaveChangesAsync();
 
             return await GetOrderWithDetailsAsync(orderId);
+        }
+
+        /// <summary>주문 합계에 들어가는 금액. 취소한 메뉴는 뺀다. 합계를 계산하는 곳은 모두 이 함수를 쓴다.</summary>
+        private static decimal ActiveTotal(IEnumerable<OrderDetail> details) =>
+            details.Where(d => d.Status != OrderDetailStatus.Cancelled).Sum(d => d.SubTotal);
+
+        private static void EnsureOpen(Order order)
+        {
+            if (order.Status != "Pending" && order.Status != "InProgress")
+            {
+                throw new InvalidOperationException("결제가 끝났거나 취소된 주문은 바꿀 수 없습니다.");
+            }
+        }
+
+        /// <summary>
+        /// 여러 저장을 한 트랜잭션으로 묶는다. 실패하면 되돌리고, 컨텍스트에 남은 수정 중 엔티티도 비워서
+        /// 실패한 변경이 다음 저장에 섞여 들어가지 않게 한다(화면들이 같은 컨텍스트를 함께 쓴다).
+        /// </summary>
+        private async Task<T> RunAtomicAsync<T>(Func<Task<T>> work)
+        {
+            await _unitOfWork.BeginTransactionAsync();
+            try
+            {
+                var result = await work();
+                await _unitOfWork.CommitTransactionAsync();
+                return result;
+            }
+            catch
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                _unitOfWork.ClearChangeTracker();
+                throw;
+            }
+        }
+
+        /// <summary>주방 출력은 저장을 되돌리지 않는다. 실패는 false로 돌려 화면이 알리게 한다.</summary>
+        private static async Task<bool> TryPrintAsync(Func<Task<bool>> print, string what, int orderId)
+        {
+            try
+            {
+                return await print();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "{What} 출력 실패 - OrderId: {OrderId}", what, orderId);
+                return false;
+            }
+        }
+
+        public async Task<KitchenSendResult> CancelOrderItemAsync(int orderDetailId, int quantity, string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new ArgumentException("취소 사유를 골라 주세요.", nameof(reason));
+            }
+
+            reason = reason.Trim();
+            var (orderId, cancelledId) = await RunAtomicAsync(async () =>
+            {
+                var detail = await _unitOfWork.OrderDetailRepository.GetByIdAsync(orderDetailId)
+                    ?? throw new InvalidOperationException("취소할 메뉴를 찾을 수 없습니다.");
+                var order = await _unitOfWork.OrderRepository.GetByIdAsync(detail.OrderId)
+                    ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
+                EnsureOpen(order);
+
+                if (detail.Status != OrderDetailStatus.Confirmed)
+                {
+                    throw new InvalidOperationException("주방으로 보낸 메뉴만 취소할 수 있습니다.");
+                }
+
+                if (quantity < 1 || quantity > detail.Quantity)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(quantity), $"취소할 수량은 1부터 {detail.Quantity}까지입니다.");
+                }
+
+                var now = DateTime.Now;
+                OrderDetail cancelledRow;
+                if (quantity == detail.Quantity)
+                {
+                    // 전량 취소: 행 자체를 취소로 바꾼다.
+                    detail.Status = OrderDetailStatus.Cancelled;
+                    detail.Note = reason;
+                    _unitOfWork.OrderDetailRepository.Update(detail);
+                    cancelledRow = detail;
+                }
+                else
+                {
+                    // 일부 취소: 남은 수량은 그대로 두고, 취소한 만큼을 사유와 함께 새 행으로 남긴다.
+                    detail.Quantity -= quantity;
+                    detail.SubTotal = detail.UnitPrice * detail.Quantity;
+                    _unitOfWork.OrderDetailRepository.Update(detail);
+
+                    cancelledRow = new OrderDetail
+                    {
+                        OrderId = detail.OrderId,
+                        MenuItemId = detail.MenuItemId,
+                        Quantity = quantity,
+                        UnitPrice = detail.UnitPrice,
+                        SubTotal = detail.UnitPrice * quantity,
+                        Note = reason,
+                        CreatedAt = now,
+                        IsNewItem = false,
+                        Status = OrderDetailStatus.Cancelled,
+                        ConfirmedAt = detail.ConfirmedAt
+                    };
+                    await _unitOfWork.OrderDetailRepository.AddAsync(cancelledRow);
+                }
+
+                await _unitOfWork.SaveChangesAsync();
+
+                var allDetails = await _unitOfWork.OrderDetailRepository.FindAsync(od => od.OrderId == order.OrderId);
+                order.TotalAmount = ActiveTotal(allDetails);
+                order.UpdatedAt = now;
+                _unitOfWork.OrderRepository.Update(order);
+                await _unitOfWork.SaveChangesAsync();
+
+                return (order.OrderId, cancelledRow.OrderDetailId);
+            });
+
+            Log.Information("주문 메뉴 취소 - OrderId: {OrderId}, OrderDetailId: {OrderDetailId}, Quantity: {Quantity}, Reason: {Reason}",
+                orderId, cancelledId, quantity, reason);
+
+            var orderDto = await GetOrderWithDetailsAsync(orderId);
+            var cancelledItems = orderDto.OrderDetails.Where(d => d.OrderDetailId == cancelledId).ToList();
+            var printed = await TryPrintAsync(() => _printService.PrintKitchenCancelAsync(orderDto, cancelledItems, reason), "주방 취소 주문서", orderId);
+            return new KitchenSendResult(orderDto, cancelledItems, printed);
         }
 
         public async Task<KitchenSendResult> ConfirmPendingItemsAsync(int orderId)
@@ -289,7 +415,7 @@ namespace RestaurantPOS.Services
                 // Order의 TotalAmount를 모든 OrderDetail의 합계로 재계산
                 var allDetails = await _unitOfWork.OrderDetailRepository
                     .FindAsync(od => od.OrderId == orderId);
-                order.TotalAmount = allDetails.Sum(od => od.SubTotal);
+                order.TotalAmount = ActiveTotal(allDetails);
                 
                 _unitOfWork.OrderRepository.Update(order);
             }

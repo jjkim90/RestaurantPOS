@@ -91,10 +91,28 @@ namespace RestaurantPOS.Services
             var items = newItems.ToList();
 
             // 이미 주방에 보낸 메뉴가 있으면 이번 주문서는 추가분이다. 주문서에는 이번에 보내는 메뉴만 찍는다.
-            var isAddition = (order.OrderDetails?.Count ?? 0) > items.Count;
+            var isAddition = IsAdditionalOrder(order, items.Count);
             return OutputAsync($"주방주문서 - {order.OrderNumber}", isAddition ? "주방 주문서 (추가)" : "주방 주문서",
                 () => CreateKitchenOrderDocument(order, items, isAddition));
         }
+
+        public Task<bool> PrintKitchenCancelAsync(OrderDTO order, IEnumerable<OrderDetailDTO> cancelledItems, string reason)
+        {
+            var items = cancelledItems.ToList();
+            return OutputAsync($"주방취소 - {order.OrderNumber}", "주방 주문서 (취소)",
+                () => CreateKitchenCancelDocument(order, items, reason));
+        }
+
+        /// <summary>영수증에 찍을 메뉴. 취소한 메뉴는 손님이 내는 금액이 아니므로 뺀다.</summary>
+        public static IReadOnlyList<OrderDetailDTO> ReceiptLines(OrderDTO order) =>
+            (order.OrderDetails ?? new List<OrderDetailDTO>())
+                .Where(d => d.Status != nameof(OrderDetailStatus.Cancelled))
+                .OrderBy(d => d.MenuItemName)
+                .ToList();
+
+        /// <summary>이번에 보내는 것 말고도 살아 있는 메뉴가 있으면 추가 주문이다(취소한 메뉴는 세지 않는다).</summary>
+        public static bool IsAdditionalOrder(OrderDTO order, int sentItemCount) =>
+            (order.OrderDetails?.Count(d => d.Status != nameof(OrderDetailStatus.Cancelled)) ?? 0) > sentItemCount;
 
         /// <summary>
         /// 문서를 만들어 출력 방식대로 내보낸다. FlowDocument와 PrintDialog는 UI 스레드에서만 다룰 수 있다.
@@ -243,7 +261,7 @@ namespace RestaurantPOS.Services
 
             var rowGroup = new TableRowGroup();
 
-            foreach (var detail in order.OrderDetails.OrderBy(d => d.MenuItemName))
+            foreach (var detail in ReceiptLines(order))
             {
                 var row = new TableRow();
 
@@ -400,19 +418,21 @@ namespace RestaurantPOS.Services
             document.Blocks.Add(footer);
         }
 
+        private static FlowDocument NewKitchenDocument() => new()
+        {
+            PageWidth = 280,  // 80mm 영수증 너비에 맞춤
+            PageHeight = 600, // 적절한 높이 설정
+            PagePadding = new Thickness(10, 10, 10, 10),
+            ColumnWidth = 260,
+            FontFamily = new FontFamily("Consolas, 맑은 고딕"),
+            FontSize = 14      // 주방에서 읽기 쉽도록 크게 설정
+        };
+
         private FlowDocument CreateKitchenOrderDocument(OrderDTO order, IEnumerable<OrderDetailDTO> newItems, bool isAddition)
         {
-            var document = new FlowDocument
-            {
-                PageWidth = 280,  // 80mm 영수증 너비에 맞춤
-                PageHeight = 600, // 적절한 높이 설정
-                PagePadding = new Thickness(10, 10, 10, 10),
-                ColumnWidth = 260,
-                FontFamily = new FontFamily("Consolas, 맑은 고딕"),
-                FontSize = 14      // 주방에서 읽기 쉽도록 크게 설정
-            };
+            var document = NewKitchenDocument();
 
-            AddKitchenHeader(document, isAddition);
+            AddKitchenHeader(document, "[ 주방 주문서 ]", isAddition ? "추가 주문" : null);
             AddKitchenOrderInfo(document, order);
             AddKitchenOrderItems(document, newItems);
             AddKitchenFooter(document);
@@ -420,7 +440,20 @@ namespace RestaurantPOS.Services
             return document;
         }
 
-        private void AddKitchenHeader(FlowDocument document, bool isAddition)
+        private FlowDocument CreateKitchenCancelDocument(OrderDTO order, IEnumerable<OrderDetailDTO> cancelledItems, string reason)
+        {
+            var document = NewKitchenDocument();
+
+            AddKitchenHeader(document, "[ 주문 취소 ]", "아래 메뉴는 만들지 마세요");
+            AddKitchenOrderInfo(document, order);
+            AddKitchenOrderItems(document, cancelledItems);
+            document.Blocks.Add(new Paragraph(new Run($"사유: {reason}")) { FontSize = 13, Margin = new Thickness(0, 6, 0, 0) });
+            AddKitchenFooter(document);
+
+            return document;
+        }
+
+        private void AddKitchenHeader(FlowDocument document, string title, string? subtitle)
         {
             var header = new Paragraph
             {
@@ -429,10 +462,10 @@ namespace RestaurantPOS.Services
             };
 
             header.Inlines.Add(new Run(SEPARATOR_LINE + "\n") { FontSize = KITCHEN_RULE_FONT_SIZE });
-            header.Inlines.Add(new Run("[ 주방 주문서 ]") { FontSize = 18, FontWeight = FontWeights.Bold });
-            if (isAddition)
+            header.Inlines.Add(new Run(title) { FontSize = 18, FontWeight = FontWeights.Bold });
+            if (subtitle != null)
             {
-                header.Inlines.Add(new Run("\n추가 주문") { FontSize = 16, FontWeight = FontWeights.Bold });
+                header.Inlines.Add(new Run("\n" + subtitle) { FontSize = 16, FontWeight = FontWeights.Bold });
             }
             header.Inlines.Add(new Run("\n" + SEPARATOR_LINE) { FontSize = KITCHEN_RULE_FONT_SIZE });
 

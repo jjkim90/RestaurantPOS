@@ -18,6 +18,13 @@ namespace RestaurantPOS.Core.Interfaces
         Task<OrderDTO> GetOrCreateActiveOrderAsync(int tableId);  // 활성 주문 조회 또는 생성
         Task<OrderDTO> AddOrderItemsAsync(int orderId, IEnumerable<OrderItemDTO> orderItems);  // 기존 주문에 항목 추가
         Task<KitchenSendResult> ConfirmPendingItemsAsync(int orderId);  // 대기 중인 항목만 주방으로 전송
+
+        /// <summary>
+        /// 주방으로 보낸 메뉴를 취소한다. 일부 수량만 취소하면 남은 수량의 행과 취소 행으로 나뉘고, 취소 행에는
+        /// 사유가 남는다. 주문 합계는 취소분을 뺀 값으로 다시 계산하고 주방에는 취소 주문서를 보낸다.
+        /// 결과의 SentItems는 이번에 취소한 항목이다.
+        /// </summary>
+        Task<KitchenSendResult> CancelOrderItemAsync(int orderDetailId, int quantity, string reason);
         Task<OrderDTO> GetOrderWithDetailsAsync(int orderId);  // 상세 정보 포함한 주문 조회
         Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId);  // 대기 중인 주문 항목 조회
         Task<IEnumerable<OrderDetailDTO>> GetConfirmedOrderDetailsAsync(int orderId);  // 확정된 주문 항목 조회
