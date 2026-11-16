@@ -109,12 +109,19 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             }
         }
 
-        /// <summary>Tables of the area on screen (current hall, or takeout/delivery/waiting).</summary>
-        private IEnumerable<TableViewModel> VisibleTables => IsSystemTablesMode ? SystemTables : CurrentTables;
+        // 상단 요약 세 값은 어느 탭을 보고 있든 매장 전체 기준이다. 구역별 숫자는 칩에 따로 붙인다.
 
-        public int VisibleTableCount => VisibleTables.Count();
+        /// <summary>매장 테이블(모든 홀) 수. 포장·배달·대기 자리는 테이블이 아니므로 세지 않는다.</summary>
+        public int TotalTableCount => Spaces.Sum(s => s.TableCount);
 
-        public int OccupiedCount => VisibleTables.Count(t => t.IsOccupied);
+        /// <summary>사용 중인 매장 테이블 수(모든 홀).</summary>
+        public int OccupiedCount => Spaces.Sum(s => s.OccupiedCount);
+
+        /// <summary>진행 중인 포장·배달·대기 주문 수.</summary>
+        public int SystemActiveCount => SystemTables.Count(t => t.IsOccupied);
+
+        /// <summary>포장·배달·대기 칩의 글자. 진행 중인 주문이 있으면 건수를 붙인다.</summary>
+        public string SystemChipText => SystemActiveCount > 0 ? $"포장·배달·대기 {SystemActiveCount}" : "포장·배달·대기";
 
         public bool HasNoTables => !IsSystemTablesMode && CurrentTables.Count == 0;
 
@@ -164,7 +171,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                 };
                 var todaySales = await _paymentHistoryService.GetTotalSalesAsync(todayFilter);
 
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                await OnUiThreadAsync(() =>
                 {
                     var restoreSpaceId = _pendingSpaceId ?? SelectedSpace?.SpaceId;
                     var restoreSystemMode = IsSystemTablesMode && _pendingSpaceId is null;
@@ -220,13 +227,26 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             catch (Exception ex)
             {
                 Log.Error(ex, "테이블 목록을 불러오지 못했습니다.");
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(
+                await OnUiThreadAsync(
                     () => _toastService.Show("테이블 목록을 불러오지 못했습니다. 잠시 후 다시 시도하세요.", ToastKind.Error));
             }
             finally
             {
                 _loadDataSemaphore.Release();
             }
+        }
+
+        /// <summary>UI 스레드에서 실행한다. 이미 UI 스레드이거나 WPF 앱이 없으면(테스트) 바로 실행한다.</summary>
+        private static Task OnUiThreadAsync(Action action)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            return dispatcher.InvokeAsync(action).Task;
         }
 
         private void RefreshElapsed()
@@ -239,8 +259,10 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
         private void RaiseSummaryChanged()
         {
-            RaisePropertyChanged(nameof(VisibleTableCount));
+            RaisePropertyChanged(nameof(TotalTableCount));
             RaisePropertyChanged(nameof(OccupiedCount));
+            RaisePropertyChanged(nameof(SystemActiveCount));
+            RaisePropertyChanged(nameof(SystemChipText));
             RaisePropertyChanged(nameof(HasNoTables));
             RaisePropertyChanged(nameof(OpenOrderAmount));
         }
@@ -255,8 +277,11 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             }
 
             // 테이블 화면에 들어올 때마다 최신 상태로 새로고침
-            _ = Task.Run(LoadSpacesAndTablesAsync);
+            LoadingTask = Task.Run(LoadSpacesAndTablesAsync);
         }
+
+        /// <summary>마지막 화면 진입 때 시작한 불러오기(테스트에서 끝날 때까지 기다릴 때 쓴다).</summary>
+        internal Task? LoadingTask { get; private set; }
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
@@ -282,6 +307,12 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         public bool IsActive => _space.IsActive;
         public List<TableViewModel> Tables { get; }
         public int TableCount => Tables?.Count ?? 0;
+
+        /// <summary>이 구역에서 사용 중인 테이블 수.</summary>
+        public int OccupiedCount => Tables?.Count(t => t.IsOccupied) ?? 0;
+
+        /// <summary>구역 칩의 글자. "홀 5/10"처럼 그 구역의 사용 수를 함께 보여 준다.</summary>
+        public string ChipText => $"{SpaceName} {OccupiedCount}/{TableCount}";
         public DateTime CreatedAt => _space.CreatedAt;
     }
 

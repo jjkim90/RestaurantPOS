@@ -247,7 +247,7 @@
                     <ListBox Style="{StaticResource PosChipListBox}"
                              ItemsSource="{Binding Spaces}"
                              SelectedItem="{Binding SelectedSpace}"
-                             DisplayMemberPath="SpaceName"
+                             DisplayMemberPath="ChipText"
                              AutomationProperties.AutomationId="SpaceSelector" />
                     <RadioButton Style="{StaticResource PosToggleChip}"
                                  GroupName="SystemArea"
@@ -256,7 +256,7 @@
                                  AutomationProperties.Name="포장·배달·대기">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="ShoppingBag24" FontSize="18" />
-                            <TextBlock Margin="6,0,0,0" Text="포장·배달·대기" />
+                            <TextBlock Margin="6,0,0,0" Text="{Binding SystemChipText}" />
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
@@ -270,7 +270,7 @@
                                 <TextBlock.Text>
                                     <MultiBinding StringFormat="{}{0} / {1}">
                                         <Binding Path="OccupiedCount" />
-                                        <Binding Path="VisibleTableCount" />
+                                        <Binding Path="TotalTableCount" />
                                     </MultiBinding>
                                 </TextBlock.Text>
                             </TextBlock>
