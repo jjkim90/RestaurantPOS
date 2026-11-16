@@ -307,29 +307,39 @@
                                          Message="설정 &gt; 테이블/홀 관리에서 테이블을 추가하세요."
                                          Visibility="{Binding HasNoTables, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
-                    <!-- Takeout / delivery / waiting -->
-                    <StackPanel Visibility="{Binding IsSystemTablesMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Style="{StaticResource SectionHeaderStyle}">
-                            <ui:SymbolIcon Symbol="ShoppingBag24" FontSize="20" Foreground="{DynamicResource PosTextMutedBrush}" />
-                            <TextBlock Margin="8,0,0,0" Style="{StaticResource PosTextBodyStrong}" Text="포장" />
-                        </StackPanel>
-                        <ItemsControl ItemsSource="{Binding TakeoutTables}" ItemTemplate="{StaticResource TableCardTemplate}"
-                                      ItemsPanel="{StaticResource SystemGridPanel}" Focusable="False" Margin="0,0,0,28" />
-
-                        <StackPanel Style="{StaticResource SectionHeaderStyle}">
-                            <ui:SymbolIcon Symbol="VehicleTruckProfile24" FontSize="20" Foreground="{DynamicResource PosTextMutedBrush}" />
-                            <TextBlock Margin="8,0,0,0" Style="{StaticResource PosTextBodyStrong}" Text="배달" />
-                        </StackPanel>
-                        <ItemsControl ItemsSource="{Binding DeliveryTables}" ItemTemplate="{StaticResource TableCardTemplate}"
-                                      ItemsPanel="{StaticResource SystemGridPanel}" Focusable="False" Margin="0,0,0,28" />
-
-                        <StackPanel Style="{StaticResource SectionHeaderStyle}">
-                            <ui:SymbolIcon Symbol="PersonClock24" FontSize="20" Foreground="{DynamicResource PosTextMutedBrush}" />
-                            <TextBlock Margin="8,0,0,0" Style="{StaticResource PosTextBodyStrong}" Text="대기" />
-                        </StackPanel>
-                        <ItemsControl ItemsSource="{Binding WaitingTables}" ItemTemplate="{StaticResource TableCardTemplate}"
-                                      ItemsPanel="{StaticResource SystemGridPanel}" Focusable="False" />
-                    </StackPanel>
+                    <!--
+                        Takeout / delivery / waiting: 테이블처럼 자리를 미리 깔아 두지 않는다.
+                        구역마다 진행 중인 주문 카드와 "새 주문" 버튼만 보여 준다(자리는 주문을 받을 때 알아서 정해진다).
+                    -->
+                    <ItemsControl ItemsSource="{Binding SystemSections}" Focusable="False"
+                                  Visibility="{Binding IsSystemTablesMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:SystemSectionViewModel}">
+                                <StackPanel Margin="0,0,14,28" AutomationProperties.AutomationId="SystemSection">
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PosButtonPrimary}" Padding="16,0" MinWidth="0"
+                                                Command="{Binding DataContext.NewSystemOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding Kind}"
+                                                AutomationProperties.Name="{Binding NewOrderText}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="Add20" FontSize="18" />
+                                                <TextBlock Margin="6,0,0,0" Text="{Binding NewOrderText}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="20" Foreground="{DynamicResource PosTextMutedBrush}" />
+                                            <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource PosTextBodyStrong}" Text="{Binding Kind}" />
+                                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="{Binding CountText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Tables}" ItemTemplate="{StaticResource TableCardTemplate}"
+                                                  ItemsPanel="{StaticResource SystemGridPanel}" Focusable="False" />
+                                    <TextBlock Style="{StaticResource PosTextMuted}" Text="{Binding EmptyText}"
+                                               Visibility="{Binding HasTables, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </Grid>
             </ScrollViewer>
         </Grid>

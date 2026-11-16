@@ -95,7 +95,7 @@
                                          Visibility="{Binding HasNoSpaces, Converter={StaticResource BooleanToVisibilityConverter}}" />
                 </Grid>
                 <TextBlock Grid.Row="2" Margin="20,0,20,16" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
-                           Text="포장·배달·대기 자리는 시스템이 관리하며 여기에 나오지 않습니다." />
+                           Text="포장·배달·대기 자리는 주문을 받을 때 자동으로 정해지며 여기에 나오지 않습니다." />
             </Grid>
         </Border>
 

@@ -404,6 +404,51 @@ namespace RestaurantPOS.Services
 
         #region Table Status Management
 
+        private static readonly string[] SystemSlotKinds = { "포장", "배달", "대기" };
+
+        public async Task<TableDto> GetOrCreateSystemSlotAsync(string kind)
+        {
+            if (!SystemSlotKinds.Contains(kind))
+            {
+                throw new ArgumentException($"알 수 없는 자리 종류입니다: {kind}", nameof(kind));
+            }
+
+            var systemSpace = await _unitOfWork.SpaceRepository.Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.IsSystem)
+                ?? throw new InvalidOperationException("포장·배달·대기 구역을 찾을 수 없습니다.");
+
+            var prefix = kind + "-";
+            var slots = await _unitOfWork.TableRepository.Query()
+                .AsNoTracking()
+                .Where(t => t.SpaceId == systemSpace.SpaceId && !t.IsDeleted && t.TableName.StartsWith(prefix))
+                .ToListAsync();
+
+            int NumberOf(Table table) => int.TryParse(table.TableName[prefix.Length..], out var number) ? number : 0;
+
+            // 비어 있는 자리부터 다시 쓴다. 자리 번호가 끝없이 늘어나지 않는다.
+            var free = slots.Where(t => t.TableStatus == TableStatus.Available).OrderBy(NumberOf).FirstOrDefault();
+            if (free != null)
+            {
+                return await GetTableByIdAsync(free.TableId);
+            }
+
+            var next = slots.Select(NumberOf).DefaultIfEmpty(0).Max() + 1;
+            var created = new Table
+            {
+                SpaceId = systemSpace.SpaceId,
+                TableName = $"{prefix}{next}",
+                TableNumber = next,
+                TableStatus = TableStatus.Available,
+                IsEditable = false,
+                CreatedAt = DateTime.Now
+            };
+            await _unitOfWork.TableRepository.AddAsync(created);
+            await _unitOfWork.SaveChangesAsync();
+
+            return await GetTableByIdAsync(created.TableId);
+        }
+
         public async Task<bool> OccupyTableAsync(int tableId, int? orderId = null)
         {
             // AsNoTracking 없이 새로 조회하여 tracking 활성화

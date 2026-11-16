@@ -28,18 +28,22 @@ namespace RestaurantPOS.Tests.ViewModels
 
         public void Dispose() => _database.Dispose();
 
-        private async Task<TableManagementViewModel> OpenAsync(DateTime? now = null)
+        private readonly StubTableUIService _tableUi = new();
+
+        private Task<TableManagementViewModel> OpenAsync(DateTime? now = null) => OpenAsync(now, new NavigationParameters());
+
+        private async Task<TableManagementViewModel> OpenAsync(DateTime? now, NavigationParameters parameters)
         {
             var unitOfWork = new UnitOfWork(_database.CreateContext());
             var viewModel = new TableManagementViewModel(
-                new StubTableUIService(),
+                _tableUi,
                 unitOfWork,
                 new TableService(unitOfWork),
                 new PaymentHistoryService(new UnitOfWork(_database.CreateContext())),
                 _toasts,
                 new BusinessClock(new FixedTimeProvider(now ?? Now), _preferences),
                 _preferences);
-            viewModel.OnNavigatedTo(new NavigationContext(new FakeRegionNavigationService(), new Uri("TableManagementView", UriKind.Relative)));
+            viewModel.OnNavigatedTo(new NavigationContext(new FakeRegionNavigationService(), new Uri("TableManagementView", UriKind.Relative), parameters));
             await viewModel.LoadingTask!;
             return viewModel;
         }
@@ -155,13 +159,89 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal(string.Empty, CardOf(viewModel, "테이블1").LastOrderText);
         }
 
+        private string TableNameOf(int tableId)
+        {
+            using var context = _database.CreateContext();
+            return context.Tables.Single(t => t.TableId == tableId).TableName;
+        }
+
+        [Fact]
+        public async Task 포장_배달_대기는_진행_중인_주문만_보여_주고_빈_자리는_깔지_않는다()
+        {
+            var viewModel = await OpenAsync();
+
+            Assert.Equal(new[] { "포장", "배달", "대기" }, viewModel.SystemSections.Select(s => s.Kind));
+            var takeout = viewModel.SystemSections[0];
+            Assert.Equal("포장-1", Assert.Single(takeout.Tables).DisplayName);
+            Assert.Equal("진행 중 1건", takeout.CountText);
+            Assert.Equal("새 포장 주문", takeout.NewOrderText);
+
+            var waiting = viewModel.SystemSections[2];
+            Assert.False(waiting.HasTables);
+            Assert.Equal("진행 중인 대기 주문이 없습니다.", waiting.EmptyText);
+            Assert.Equal(15, viewModel.SystemTables.Count);   // 집계에는 빈 자리까지 그대로 들어 있다
+        }
+
+        [Fact]
+        public async Task 새_포장_주문은_빈_자리를_다시_쓰고_모두_쓰는_중이면_다음_번호를_만든다()
+        {
+            var viewModel = await OpenAsync();
+
+            await viewModel.StartSystemOrderAsync("포장");
+            Assert.Equal("포장-2", TableNameOf(_tableUi.MovedTo[^1]));   // 포장-1은 쓰는 중
+
+            using (var context = _database.CreateContext())
+            {
+                foreach (var table in context.Tables.Where(t => t.TableName.StartsWith("포장-")))
+                {
+                    table.TableStatus = TableStatus.Occupied;
+                }
+
+                context.SaveChanges();
+            }
+
+            await viewModel.StartSystemOrderAsync("포장");
+            Assert.Equal("포장-6", TableNameOf(_tableUi.MovedTo[^1]));
+
+            // 주문을 받지 않고 나왔다면 그 자리를 다시 준다(번호가 계속 늘지 않는다).
+            await viewModel.StartSystemOrderAsync("포장");
+            Assert.Equal("포장-6", TableNameOf(_tableUi.MovedTo[^1]));
+            using var check = _database.CreateContext();
+            var created = check.Tables.Single(t => t.TableName == "포장-6");
+            Assert.False(created.IsEditable);
+            Assert.Equal(check.Spaces.Single(s => s.IsSystem).SpaceId, created.SpaceId);
+            Assert.Equal(6, check.Tables.Count(t => t.TableName.StartsWith("포장-")));
+            Assert.Empty(_toasts.Shown);
+        }
+
+        [Fact]
+        public async Task 포장_주문_화면에서_돌아오면_포장_배달_대기_탭이_열려_있다()
+        {
+            int systemSpaceId;
+            using (var context = _database.CreateContext())
+            {
+                systemSpaceId = context.Spaces.Single(s => s.IsSystem).SpaceId;
+            }
+
+            var viewModel = await OpenAsync(null, new NavigationParameters { { "spaceId", systemSpaceId } });
+
+            Assert.True(viewModel.IsSystemTablesMode);
+            Assert.Null(viewModel.SelectedSpace);
+        }
+
         private sealed class StubTableUIService : ITableUIService
         {
+            public List<int> MovedTo { get; } = new();
+
             public Task ShowTableOptionsAsync(TableViewModel table) => Task.CompletedTask;
 
             public Task ChangeTableStatusAsync(int tableId, TableStatus newStatus) => Task.CompletedTask;
 
-            public Task MoveToOrderScreenAsync(int tableId) => Task.CompletedTask;
+            public Task MoveToOrderScreenAsync(int tableId)
+            {
+                MovedTo.Add(tableId);
+                return Task.CompletedTask;
+            }
         }
     }
 }

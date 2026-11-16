@@ -53,6 +53,13 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
             TableClickCommand = new DelegateCommand<TableViewModel>(async table => await OnTableClickAsync(table));
             ShowSystemTablesCommand = new DelegateCommand(() => IsSystemTablesMode = true);
+            NewSystemOrderCommand = new DelegateCommand<string>(async kind => await StartSystemOrderAsync(kind));
+            SystemSections = new[]
+            {
+                new SystemSectionViewModel("포장", Wpf.Ui.Controls.SymbolRegular.ShoppingBag24),
+                new SystemSectionViewModel("배달", Wpf.Ui.Controls.SymbolRegular.VehicleTruckProfile24),
+                new SystemSectionViewModel("대기", Wpf.Ui.Controls.SymbolRegular.PersonClock24)
+            };
 
             _elapsedTimer = new DispatcherTimer { Interval = ElapsedRefreshInterval };
             _elapsedTimer.Tick += (_, _) => RefreshElapsed();
@@ -61,13 +68,20 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
         public ObservableCollection<SpaceViewModel> Spaces { get; } = new();
         public ObservableCollection<TableViewModel> CurrentTables { get; } = new();
+        /// <summary>포장·배달·대기 자리 전체(비어 있는 자리 포함). 건수와 금액 집계에 쓴다.</summary>
         public ObservableCollection<TableViewModel> SystemTables { get; } = new();
-        public ObservableCollection<TableViewModel> TakeoutTables { get; } = new();
-        public ObservableCollection<TableViewModel> DeliveryTables { get; } = new();
-        public ObservableCollection<TableViewModel> WaitingTables { get; } = new();
+
+        /// <summary>
+        /// 포장·배달·대기 구역. 자리를 미리 깔아 보여 주지 않고 진행 중인 주문만 보여 주며,
+        /// 새 주문은 구역마다 있는 버튼으로 받는다(빈 자리를 다시 쓰거나 다음 번호를 만든다).
+        /// </summary>
+        public IReadOnlyList<SystemSectionViewModel> SystemSections { get; }
 
         public DelegateCommand<TableViewModel> TableClickCommand { get; }
         public DelegateCommand ShowSystemTablesCommand { get; }
+
+        /// <summary>새 포장·배달·대기 주문을 받는다. 매개변수는 "포장", "배달", "대기".</summary>
+        public DelegateCommand<string> NewSystemOrderCommand { get; }
 
         public SpaceViewModel? SelectedSpace
         {
@@ -146,6 +160,25 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             }
         }
 
+        internal async Task StartSystemOrderAsync(string? kind)
+        {
+            if (string.IsNullOrEmpty(kind))
+            {
+                return;
+            }
+
+            try
+            {
+                var slot = await _tableService.GetOrCreateSystemSlotAsync(kind);
+                await _tableUIService.MoveToOrderScreenAsync(slot.TableId);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "{Kind} 주문 자리를 준비하지 못했습니다.", kind);
+                _toastService.Show($"{kind} 주문을 시작하지 못했습니다. 잠시 후 다시 시도하세요.", ToastKind.Error);
+            }
+        }
+
         private async Task LoadSpacesAndTablesAsync()
         {
             await _loadDataSemaphore.WaitAsync();
@@ -177,15 +210,14 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
                 await OnUiThreadAsync(() =>
                 {
+                    // 포장·배달 주문 화면에서 돌아오면 포장·배달·대기 탭으로 돌아온다(예전에는 첫 홀로 갔다).
+                    var cameFromSystemSpace = _pendingSpaceId is { } pending && spaces.Any(s => s.IsSystem && s.SpaceId == pending);
                     var restoreSpaceId = _pendingSpaceId ?? SelectedSpace?.SpaceId;
-                    var restoreSystemMode = IsSystemTablesMode && _pendingSpaceId is null;
+                    var restoreSystemMode = cameFromSystemSpace || (IsSystemTablesMode && _pendingSpaceId is null);
                     _pendingSpaceId = null;
 
                     Spaces.Clear();
                     SystemTables.Clear();
-                    TakeoutTables.Clear();
-                    DeliveryTables.Clear();
-                    WaitingTables.Clear();
 
                     foreach (var space in spaces.OrderBy(s => s.SpaceId))
                     {
@@ -195,24 +227,17 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                             foreach (var table in tables)
                             {
                                 SystemTables.Add(table);
-                                if (table.DisplayName.StartsWith("포장"))
-                                {
-                                    TakeoutTables.Add(table);
-                                }
-                                else if (table.DisplayName.StartsWith("배달"))
-                                {
-                                    DeliveryTables.Add(table);
-                                }
-                                else if (table.DisplayName.StartsWith("대기"))
-                                {
-                                    WaitingTables.Add(table);
-                                }
                             }
                         }
                         else
                         {
                             Spaces.Add(new SpaceViewModel(space, tables));
                         }
+                    }
+
+                    foreach (var section in SystemSections)
+                    {
+                        section.Show(SystemTables.Where(t => t.IsOccupied && t.DisplayName.StartsWith(section.Kind + "-")));
                     }
 
                     TodaySales = todaySales;
@@ -293,6 +318,44 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
         public bool IsNavigationTarget(NavigationContext navigationContext) => true;
         #endregion
+    }
+
+    /// <summary>포장·배달·대기 가운데 한 구역: 진행 중인 주문 카드와 "새 주문" 버튼.</summary>
+    public sealed class SystemSectionViewModel : BindableBase
+    {
+        public SystemSectionViewModel(string kind, Wpf.Ui.Controls.SymbolRegular symbol)
+        {
+            Kind = kind;
+            Symbol = symbol;
+        }
+
+        /// <summary>"포장", "배달", "대기". 자리 이름의 앞부분이기도 하다(포장-1).</summary>
+        public string Kind { get; }
+
+        public Wpf.Ui.Controls.SymbolRegular Symbol { get; }
+
+        public string NewOrderText => $"새 {Kind} 주문";
+
+        public string EmptyText => $"진행 중인 {Kind} 주문이 없습니다.";
+
+        /// <summary>진행 중인 주문만 담는다. 비어 있는 자리는 화면에 깔지 않는다.</summary>
+        public ObservableCollection<TableViewModel> Tables { get; } = new();
+
+        public bool HasTables => Tables.Count > 0;
+
+        public string CountText => HasTables ? $"진행 중 {Tables.Count}건" : string.Empty;
+
+        public void Show(IEnumerable<TableViewModel> activeTables)
+        {
+            Tables.Clear();
+            foreach (var table in activeTables)
+            {
+                Tables.Add(table);
+            }
+
+            RaisePropertyChanged(nameof(HasTables));
+            RaisePropertyChanged(nameof(CountText));
+        }
     }
 
     public class SpaceViewModel : BindableBase
