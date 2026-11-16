@@ -35,6 +35,16 @@
                                 Visibility="{Binding IsAvailable, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <TextBlock Text="품절" />
                         </Border>
+                        <!-- 담긴 수량: 오른쪽 주문 패널을 보지 않아도 눌린 결과가 타일에 남는다. -->
+                        <Border DockPanel.Dock="Right" MinWidth="36" Height="26" CornerRadius="13" Padding="9,0"
+                                Background="{DynamicResource PosPrimaryBrush}"
+                                Visibility="{Binding HasPending, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="MenuTileBadge">
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource PosTextOnAccentBrush}"
+                                       Text="{Binding PendingQuantity, StringFormat='×{0}'}" />
+                        </Border>
                     </DockPanel>
                 </Grid>
             </Button>

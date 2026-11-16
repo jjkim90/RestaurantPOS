@@ -592,6 +592,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                         IsAvailable = item.IsAvailable
                     });
                 }
+
+                SyncTileQuantities();
             });
         }
 
@@ -685,6 +687,19 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             ExistingOrderAmount = ExistingOrderItems.Sum(x => x.SubTotal);
             NewOrderAmount = NewOrderItems.Sum(x => x.SubTotal);
             TotalAmount = ExistingOrderAmount + NewOrderAmount;
+            SyncTileQuantities();
+        }
+
+        /// <summary>
+        /// 메뉴 타일의 "담긴 수량" 배지를 새 주문 목록과 맞춘다. 담기·수량 변경·삭제·전송·카테고리 전환 뒤에
+        /// 모두 이 함수를 거치므로, 타일만 봐도 무엇을 몇 개 담았는지 알 수 있다.
+        /// </summary>
+        private void SyncTileQuantities()
+        {
+            foreach (var tile in MenuItems)
+            {
+                tile.PendingQuantity = NewOrderItems.FirstOrDefault(i => i.MenuItemId == tile.MenuItemId)?.Quantity ?? 0;
+            }
         }
 
         private void RaiseOrderStateChanged()
@@ -841,6 +856,23 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public string Description { get; set; } = string.Empty;
         public bool IsAvailable { get; set; } = true;
         public string PriceDisplay => $"{Price:N0}원";
+
+        private int _pendingQuantity;
+
+        /// <summary>새 주문에 담겨 아직 주방으로 보내지 않은 수량(타일 배지).</summary>
+        public int PendingQuantity
+        {
+            get => _pendingQuantity;
+            set
+            {
+                if (SetProperty(ref _pendingQuantity, value))
+                {
+                    RaisePropertyChanged(nameof(HasPending));
+                }
+            }
+        }
+
+        public bool HasPending => PendingQuantity > 0;
     }
 
     public class OrderItemViewModel : BindableBase

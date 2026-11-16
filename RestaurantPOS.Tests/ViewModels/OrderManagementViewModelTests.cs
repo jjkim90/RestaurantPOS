@@ -202,6 +202,40 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal(TableStatus.Occupied, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
         }
 
+        private static int Badge(OrderManagementViewModel viewModel, string menuName) =>
+            viewModel.MenuItems.Single(m => m.ItemName == menuName).PendingQuantity;
+
+        [Fact]
+        public async Task 메뉴_타일의_배지는_담긴_수량을_따라간다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Assert.Equal(0, Badge(viewModel, "김치찌개"));
+
+            Tap(viewModel, "김치찌개");
+            Tap(viewModel, "김치찌개");
+            Tap(viewModel, "콜라");
+            Assert.Equal(2, Badge(viewModel, "김치찌개"));
+            Assert.Equal(1, Badge(viewModel, "콜라"));
+            Assert.Equal(0, Badge(viewModel, "불고기"));
+
+            var kimchi = viewModel.NewOrderItems.Single(i => i.MenuItemName == "김치찌개");
+            viewModel.IncreaseQuantityCommand.Execute(kimchi);
+            Assert.Equal(3, Badge(viewModel, "김치찌개"));
+            viewModel.DecreaseQuantityCommand.Execute(kimchi);
+            viewModel.DecreaseQuantityCommand.Execute(kimchi);
+            Assert.Equal(1, Badge(viewModel, "김치찌개"));
+
+            viewModel.RemoveOrderItemCommand.Execute(viewModel.NewOrderItems.Single(i => i.MenuItemName == "콜라"));
+            Assert.Equal(0, Badge(viewModel, "콜라"));
+
+            // 카테고리를 다시 불러와도 담긴 수량이 타일에 다시 표시된다.
+            viewModel.CategoryClickCommand.Execute(viewModel.Categories.Single());
+            Assert.Equal(1, Badge(viewModel, "김치찌개"));
+
+            await viewModel.ConfirmOrderAsync();
+            Assert.All(viewModel.MenuItems, tile => Assert.False(tile.HasPending));
+        }
+
         [Fact]
         public async Task 다시_들어오면_주방에_보낸_메뉴를_불러온다()
         {
