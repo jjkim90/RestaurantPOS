@@ -9,6 +9,9 @@
         <DataTemplate DataType="{x:Type dialogs:MessageDialogViewModel}">
             <views:MessageDialogView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type dialogs:ActionSheetViewModel}">
+            <views:ActionSheetView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type printing:PrintPreviewViewModel}">
             <views:PrintPreviewView />
         </DataTemplate>

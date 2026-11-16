@@ -13,6 +13,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
     /// </summary>
     public class OrderManagementViewModel : BindableBase, IConfirmNavigationRequest
     {
+        private const string ActionCancelOrder = "cancel-order";
+
         private readonly IUnitOfWork _unitOfWork;
         private readonly IRegionManager _regionManager;
         private readonly IMenuCacheService _menuCacheService;
@@ -72,6 +74,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             RetryLoadCommand = new DelegateCommand(() => LoadingTask = LoadTableInfoAsync(), () => !IsLoading);
             ToggleSoldOutCommand = new DelegateCommand<MenuItemViewModel>(async tile => await ToggleSoldOutAsync(tile));
             CancelSentItemCommand = new DelegateCommand<OrderItemViewModel>(async item => await CancelSentItemAsync(item));
+            MoreActionsCommand = new DelegateCommand(async () => await ShowMoreActionsAsync(), () => HasSavedOrder && !IsBusy && CanInteract);
         }
 
         #region Properties
@@ -120,6 +123,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public bool HasExistingItems => ExistingOrderItems.Count > 0;
         public bool HasNewItems => NewOrderItems.Count > 0;
         public bool HasCancelledItems => CancelledOrderItems.Count > 0;
+
+        /// <summary>이 테이블에 저장된(주방으로 한 번이라도 보낸) 주문이 있는지.</summary>
+        public bool HasSavedOrder => _currentOrderId != 0;
         public bool HasNoItems => !HasExistingItems && !HasNewItems && !HasCancelledItems;
 
         /// <summary>Total quantity waiting to be sent to the kitchen.</summary>
@@ -137,6 +143,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 {
                     ConfirmOrderCommand.RaiseCanExecuteChanged();
                     PaymentCommand.RaiseCanExecuteChanged();
+                    MoreActionsCommand.RaiseCanExecuteChanged();
                 }
             }
         }
@@ -193,6 +200,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         /// <summary>주방으로 보낸 메뉴 행을 눌러 취소한다.</summary>
         public DelegateCommand<OrderItemViewModel> CancelSentItemCommand { get; }
+
+        /// <summary>주문 패널의 "더보기": 주문 취소처럼 자주 쓰지 않는 동작을 고른다.</summary>
+        public DelegateCommand MoreActionsCommand { get; }
         #endregion
 
         #region Command Handlers
@@ -516,6 +526,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 return;
             }
 
+            string? closeOrderReason = null;
             IsBusy = true;
             try
             {
@@ -546,11 +557,112 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                         $"{item.MenuItemName} {choice.Quantity}개를 취소했지만 취소 주문서는 출력하지 못했습니다. 주방에 직접 알려 주세요.",
                         ToastKind.Warning, TimeSpan.FromSeconds(6));
                 }
+
+                // 남은 메뉴가 하나도 없으면 테이블이 "사용 중"으로 남지 않게 주문을 닫을지 묻는다.
+                if (!ExistingOrderItems.Any() && !NewOrderItems.Any() && await _dialogService.ConfirmAsync(
+                        "남은 메뉴가 없습니다",
+                        $"{TableDisplayName}의 주문을 닫고 테이블을 비울까요? 그대로 두면 테이블은 사용 중으로 남습니다.",
+                        "테이블 비우기",
+                        "그대로 두기"))
+                {
+                    closeOrderReason = choice.Reason;
+                }
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "주문 메뉴 취소 실패 - OrderDetailId: {OrderDetailId}", item.OrderDetailId);
                 await _dialogService.AlertAsync("메뉴를 취소하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+
+            if (closeOrderReason != null)
+            {
+                await CloseOrderAsync(closeOrderReason, $"{TableDisplayName}을(를) 비웠습니다.");
+            }
+        }
+
+        private async Task ShowMoreActionsAsync()
+        {
+            if (!HasSavedOrder || IsBusy || !CanInteract)
+            {
+                return;
+            }
+
+            var sheet = new ActionSheetViewModel($"{TableDisplayName} 주문", new[]
+            {
+                new ActionSheetItem(ActionCancelOrder, "주문 취소", "주문한 메뉴를 모두 취소하고 테이블을 비웁니다.",
+                    Wpf.Ui.Controls.SymbolRegular.DismissCircle24, isDestructive: true)
+            });
+
+            switch (await _dialogService.ShowAsync(sheet) as string)
+            {
+                case ActionCancelOrder:
+                    await CancelWholeOrderAsync();
+                    break;
+            }
+        }
+
+        /// <summary>결제 전 주문을 통째로 취소한다. 사유를 고르면 주문을 닫고 테이블을 비운 뒤 테이블 화면으로 돌아간다.</summary>
+        internal async Task CancelWholeOrderAsync()
+        {
+            if (!HasSavedOrder || IsBusy || !CanInteract)
+            {
+                return;
+            }
+
+            var unsent = HasNewItems ? $" 아직 보내지 않은 메뉴 {PendingKitchenCount}개도 함께 버립니다." : string.Empty;
+            var dialog = OrderCancelDialogViewModel.ForOrder(
+                TableDisplayName,
+                ExistingOrderAmount,
+                "주문한 메뉴를 모두 취소하고 테이블을 비웁니다. 주방에는 취소 주문서를 보냅니다." + unsent);
+            if (await _dialogService.ShowAsync(dialog) is not OrderCancelChoice choice)
+            {
+                return;
+            }
+
+            await CloseOrderAsync(choice.Reason, $"{TableDisplayName} 주문을 취소했습니다.");
+        }
+
+        private async Task CloseOrderAsync(string reason, string doneMessage)
+        {
+            IsBusy = true;
+            try
+            {
+                KitchenSendResult result;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    result = await _orderService.CancelOrderAsync(_currentOrderId, reason);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                var printed = result.Printed || await RetryKitchenPrintAsync(
+                    "주문 취소는 저장됐지만 주방에는 전달되지 않았습니다.",
+                    () => _printService.PrintKitchenCancelAsync(result.Order, result.SentItems, reason),
+                    result.Order.OrderId);
+                if (printed)
+                {
+                    _toastService.Show(doneMessage, ToastKind.Success);
+                }
+                else
+                {
+                    _toastService.Show($"{doneMessage} 취소 주문서는 출력하지 못했으니 주방에 직접 알려 주세요.", ToastKind.Warning, TimeSpan.FromSeconds(6));
+                }
+
+                // 보내지 않은 메뉴까지 비워야 화면을 나갈 때 "버리고 나가기"를 다시 묻지 않는다.
+                ResetOrderState();
+                NavigateToTables();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "주문 취소 실패 - OrderId: {OrderId}", _currentOrderId);
+                await _dialogService.AlertAsync("주문을 취소하지 못했습니다", ex.Message, DialogTone.Danger);
             }
             finally
             {
@@ -764,6 +876,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             }
 
             UpdateTotalAmount();
+            RaiseSavedOrderChanged();
         }
 
         /// <summary>
@@ -782,6 +895,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             CancelledOrderItems.Clear();
             _currentOrderId = 0;
             UpdateTotalAmount();
+            RaiseSavedOrderChanged();
         }
 
         private void RaiseInteractionChanged()
@@ -790,6 +904,13 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             ConfirmOrderCommand.RaiseCanExecuteChanged();
             PaymentCommand.RaiseCanExecuteChanged();
             RetryLoadCommand.RaiseCanExecuteChanged();
+            MoreActionsCommand.RaiseCanExecuteChanged();
+        }
+
+        private void RaiseSavedOrderChanged()
+        {
+            RaisePropertyChanged(nameof(HasSavedOrder));
+            MoreActionsCommand.RaiseCanExecuteChanged();
         }
 
         /// <summary>UI 스레드에서 실행한다. 이미 UI 스레드이거나 WPF 앱이 없으면(테스트) 바로 실행한다.</summary>

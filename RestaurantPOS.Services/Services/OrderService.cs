@@ -384,6 +384,58 @@ namespace RestaurantPOS.Services
             return new KitchenSendResult(orderDto, cancelledItems, printed);
         }
 
+        public async Task<KitchenSendResult> CancelOrderAsync(int orderId, string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new ArgumentException("취소 사유를 골라 주세요.", nameof(reason));
+            }
+
+            reason = reason.Trim();
+            var sentIds = await RunAtomicAsync(async () =>
+            {
+                var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId)
+                    ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
+                EnsureOpen(order);
+
+                var now = DateTime.Now;
+                var details = (await _unitOfWork.OrderDetailRepository.FindAsync(od => od.OrderId == orderId)).ToList();
+
+                // 주방이 이미 받은 메뉴만 취소 주문서에 찍는다(아직 보내지 않은 메뉴는 주방이 모른다).
+                var sent = details.Where(d => d.Status == OrderDetailStatus.Confirmed).Select(d => d.OrderDetailId).ToList();
+                foreach (var detail in details.Where(d => d.Status != OrderDetailStatus.Cancelled))
+                {
+                    detail.Status = OrderDetailStatus.Cancelled;
+                    detail.Note = reason;
+                    _unitOfWork.OrderDetailRepository.Update(detail);
+                }
+
+                order.Status = "Cancelled";
+                order.TotalAmount = 0;
+                order.UpdatedAt = now;   // 결제 시각이 없는 취소 주문은 이 시각이 결제 내역의 기준 시각이 된다
+                _unitOfWork.OrderRepository.Update(order);
+
+                var table = await _unitOfWork.TableRepository.GetByIdAsync(order.TableId);
+                if (table != null && table.TableStatus == TableStatus.Occupied)
+                {
+                    table.TableStatus = TableStatus.Available;
+                    table.UpdatedAt = now;
+                    _unitOfWork.TableRepository.Update(table);
+                }
+
+                await _unitOfWork.SaveChangesAsync();
+                return sent;
+            });
+
+            Log.Information("주문 취소 - OrderId: {OrderId}, Reason: {Reason}", orderId, reason);
+
+            var orderDto = await GetOrderWithDetailsAsync(orderId);
+            var cancelledItems = orderDto.OrderDetails.Where(d => sentIds.Contains(d.OrderDetailId)).ToList();
+            var printed = cancelledItems.Count == 0
+                || await TryPrintAsync(() => _printService.PrintKitchenCancelAsync(orderDto, cancelledItems, reason), "주방 취소 주문서", orderId);
+            return new KitchenSendResult(orderDto, cancelledItems, printed);
+        }
+
         public async Task<KitchenSendResult> ConfirmPendingItemsAsync(int orderId)
         {
             // Pending 상태의 항목들을 먼저 조회 (주방 출력용)

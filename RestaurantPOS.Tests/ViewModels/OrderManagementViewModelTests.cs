@@ -48,16 +48,19 @@ namespace RestaurantPOS.Tests.ViewModels
 
         private OrderManagementViewModel CreateViewModel()
         {
+            // 앱에서는 화면과 서비스가 DbContext 하나를 함께 쓴다. 테스트도 같은 조건으로 맞춰야
+            // 화면이 바꾼 테이블 상태를 서비스가 옛 값으로 보는 일이 없다.
+            var unitOfWork = new UnitOfWork(_database.CreateContext());
             var viewModel = new OrderManagementViewModel(
-                new UnitOfWork(_database.CreateContext()),
+                unitOfWork,
                 new RegionManager(),
                 new FakeMenuCacheService(_database),
-                new OrderService(new UnitOfWork(_database.CreateContext()), _printer),
+                new OrderService(unitOfWork, _printer),
                 _printer,
                 null!,
                 _dialogs,
                 _toasts,
-                new MenuManagementService(new UnitOfWork(_database.CreateContext()), new FakeMenuCacheService(_database), Serilog.Core.Logger.None));
+                new MenuManagementService(unitOfWork, new FakeMenuCacheService(_database), Serilog.Core.Logger.None));
             return viewModel;
         }
 
@@ -132,9 +135,64 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
-        public async Task 취소_주문서가_안_나오면_다시_출력을_묻고_건너뛰면_경고한다()
+        public async Task 주문을_취소하면_테이블이_비고_화면의_주문이_지워진다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(2);
+            Tap(viewModel, "콜라");   // 보내지 않은 메뉴도 함께 버려진다
+            Assert.True(viewModel.MoreActionsCommand.CanExecute());
+            _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "고객 변심"));
+
+            await viewModel.CancelWholeOrderAsync();
+
+            var dialog = Assert.IsType<OrderCancelDialogViewModel>(Assert.Single(_dialogs.Shown));
+            Assert.Equal("테이블1 주문 취소", dialog.Title);
+            Assert.Contains("아직 보내지 않은 메뉴 1개도 함께 버립니다.", dialog.Description);
+            Assert.Equal("16,000원", dialog.AmountText);
+            Assert.Equal("테이블1 주문을 취소했습니다.", Assert.Single(_toasts.Shown).Message);
+            Assert.False(viewModel.HasSavedOrder);
+            Assert.Empty(viewModel.ExistingOrderItems);
+            Assert.Empty(viewModel.NewOrderItems);
+            Assert.False(viewModel.MoreActionsCommand.CanExecute());
+
+            using var context = _database.CreateContext();
+            Assert.Equal("Cancelled", context.Orders.Single().Status);
+            Assert.Equal(TableStatus.Available, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.Equal("김치찌개", Assert.Single(Assert.Single(_printer.KitchenCancels).Items).MenuItemName);
+        }
+
+        [Fact]
+        public async Task 주문이_없는_빈_테이블에서는_더보기를_쓸_수_없다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "콜라");
+
+            Assert.False(viewModel.HasSavedOrder);
+            Assert.False(viewModel.MoreActionsCommand.CanExecute());
+            await viewModel.CancelWholeOrderAsync();
+            Assert.Empty(_dialogs.Shown);
+        }
+
+        [Fact]
+        public async Task 마지막_메뉴를_취소하면_테이블을_비울지_묻고_비우기를_고르면_주문을_닫는다()
         {
             var viewModel = await OpenWithSentKimchiAsync(1);
+            _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "주문 실수"));
+            _dialogs.ConfirmAnswers.Enqueue(true);
+
+            await viewModel.CancelSentItemAsync(viewModel.ExistingOrderItems.Single());
+
+            Assert.Equal("남은 메뉴가 없습니다", Assert.Single(_dialogs.Confirms));
+            Assert.False(viewModel.HasSavedOrder);
+            using var context = _database.CreateContext();
+            Assert.Equal("Cancelled", context.Orders.Single().Status);
+            Assert.Equal(TableStatus.Available, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.Single(_printer.KitchenCancels);   // 메뉴 취소 때 한 번만 나간다(닫을 때는 보낼 메뉴가 없다)
+        }
+
+        [Fact]
+        public async Task 취소_주문서가_안_나오면_다시_출력을_묻고_건너뛰면_경고한다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(2);
             _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "품절"));
             _printer.KitchenPrintResults.Enqueue(false);
             _dialogs.ConfirmAnswers.Enqueue(false);

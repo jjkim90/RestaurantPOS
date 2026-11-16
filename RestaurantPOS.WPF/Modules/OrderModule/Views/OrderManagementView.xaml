@@ -241,6 +241,10 @@
                 </Grid.RowDefinitions>
 
                 <DockPanel Margin="24,22,24,12">
+                    <Button DockPanel.Dock="Right" Margin="6,-6,-10,-6" Style="{StaticResource PosIconButton}"
+                            Command="{Binding MoreActionsCommand}" AutomationProperties.Name="주문 더보기" ToolTip="주문 더보기">
+                        <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="22" />
+                    </Button>
                     <Border DockPanel.Dock="Right" Style="{StaticResource PosChipPrimary}"
                             Visibility="{Binding HasNewItems, Converter={StaticResource BooleanToVisibilityConverter}}"
                             AutomationProperties.AutomationId="PendingKitchenBadge">

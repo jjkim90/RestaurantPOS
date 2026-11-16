@@ -193,6 +193,66 @@ namespace RestaurantPOS.Tests.Services
         }
 
         [Fact]
+        public async Task 주문을_취소하면_메뉴와_주문과_테이블이_함께_닫히고_보낸_메뉴만_취소_주문서로_간다()
+        {
+            var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 2), Item(_store.Cola, 1));
+            await CreateService().CancelOrderItemAsync(DetailId(orderId, _store.Cola), 1, "품절");
+            await CreateService().AddOrderItemsAsync(orderId, new[] { Item(_store.Bulgogi, 1) });   // 아직 주방으로 보내지 않은 메뉴
+            _printer.KitchenCancels.Clear();
+
+            var result = await CreateService().CancelOrderAsync(orderId, "고객 변심");
+
+            var details = DetailsOf(orderId);
+            Assert.All(details, d => Assert.Equal(OrderDetailStatus.Cancelled, d.Status));
+            Assert.Equal("품절", details.Single(d => d.MenuItemId == _store.Cola.MenuItemId).Note);         // 먼저 취소한 사유는 그대로
+            Assert.Equal("고객 변심", details.Single(d => d.MenuItemId == _store.Kimchi.MenuItemId).Note);
+            using (var context = _database.CreateContext())
+            {
+                var order = context.Orders.Single(o => o.OrderId == orderId);
+                Assert.Equal("Cancelled", order.Status);
+                Assert.Equal(0m, order.TotalAmount);
+                Assert.Null(order.PaymentDate);
+                Assert.Equal(TableStatus.Available, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            }
+
+            // 주방이 이미 받은 김치찌개만 취소 주문서에 찍힌다.
+            var ticket = Assert.Single(_printer.KitchenCancels);
+            Assert.Equal("김치찌개", Assert.Single(ticket.Items).MenuItemName);
+            Assert.Equal("고객 변심", ticket.Reason);
+            Assert.True(result.Printed);
+            Assert.Null(await CreateService().GetActiveOrderByTableIdAsync(_store.Table1.TableId));
+        }
+
+        [Fact]
+        public async Task 주문_취소_저장이_실패하면_메뉴와_주문과_테이블이_모두_그대로다()
+        {
+            var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 2));
+            _failSaves.When = context => context.ChangeTracker.Entries<Table>().Any(e => e.State == EntityState.Modified);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => CreateService().CancelOrderAsync(orderId, "고객 변심"));
+
+            _failSaves.When = null;
+            Assert.Equal(OrderDetailStatus.Confirmed, Assert.Single(DetailsOf(orderId)).Status);
+            using var context = _database.CreateContext();
+            Assert.Equal("Pending", context.Orders.Single(o => o.OrderId == orderId).Status);
+            Assert.Equal(16000m, context.Orders.Single(o => o.OrderId == orderId).TotalAmount);
+            Assert.Equal(TableStatus.Occupied, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.Empty(_printer.KitchenCancels);
+        }
+
+        [Fact]
+        public async Task 결제가_끝난_주문은_취소하지_않는다()
+        {
+            var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+            await CreateService().ProcessPaymentAsync(orderId, "Cash");
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().CancelOrderAsync(orderId, "고객 변심"));
+
+            using var context = _database.CreateContext();
+            Assert.Equal("Completed", context.Orders.Single(o => o.OrderId == orderId).Status);
+        }
+
+        [Fact]
         public async Task 추가_주문을_확정하면_주방_주문서에는_새로_담은_메뉴만_간다()
         {
             var service = CreateService();

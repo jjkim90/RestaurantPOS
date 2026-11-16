@@ -25,6 +25,12 @@ namespace RestaurantPOS.Core.Interfaces
         /// 결과의 SentItems는 이번에 취소한 항목이다.
         /// </summary>
         Task<KitchenSendResult> CancelOrderItemAsync(int orderDetailId, int quantity, string reason);
+
+        /// <summary>
+        /// 결제 전 주문을 통째로 취소한다. 남은 메뉴를 모두 취소로 바꾸고 주문을 닫고 테이블을 비우는 일을 한 번에
+        /// 저장한다. 주방으로 이미 보낸 메뉴가 있으면 취소 주문서를 보낸다(결과의 SentItems).
+        /// </summary>
+        Task<KitchenSendResult> CancelOrderAsync(int orderId, string reason);
         Task<OrderDTO> GetOrderWithDetailsAsync(int orderId);  // 상세 정보 포함한 주문 조회
         Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId);  // 대기 중인 주문 항목 조회
         Task<IEnumerable<OrderDetailDTO>> GetConfirmedOrderDetailsAsync(int orderId);  // 확정된 주문 항목 조회
