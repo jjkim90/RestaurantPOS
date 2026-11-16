@@ -2,6 +2,7 @@ using RestaurantPOS.Services.Mappings;
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
+using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -32,7 +33,7 @@ namespace RestaurantPOS.Services.Services
                     .ThenInclude(od => od.MenuItem)
                 .Include(o => o.PaymentTransactions)
                 .Include(o => o.Table)
-                .OrderByDescending(o => o.PaymentDate)
+                .OrderByDescending(o => o.PaymentDate ?? o.UpdatedAt)
                 .ThenByDescending(o => o.OrderId)
                 .Skip(filter.Offset ?? (filter.PageNumber - 1) * filter.PageSize)
                 .Take(filter.PageSize)
@@ -47,13 +48,15 @@ namespace RestaurantPOS.Services.Services
         {
             var query = BuildFilteredQuery(filter);
 
-            var orderCount = await query.CountAsync();
+            // 결제 전에 취소한 주문은 결제 건수와 합계에 넣지 않고 따로 센다.
+            var orderCount = await query.CountAsync(o => o.PaymentDate != null);
+            var voidedCount = await query.CountAsync(o => o.PaymentDate == null);
             var paidTotal = await query
                 .SelectMany(o => o.PaymentTransactions)
                 .Where(pt => pt.Status == "Completed")
                 .SumAsync(pt => pt.Amount);
 
-            return new PaymentHistorySummaryDTO { OrderCount = orderCount, PaidTotal = paidTotal };
+            return new PaymentHistorySummaryDTO { OrderCount = orderCount, VoidedCount = voidedCount, PaidTotal = paidTotal };
         }
 
         /// <summary>목록과 요약이 같은 조건을 쓰도록 필터를 한곳에서 만든다.</summary>
@@ -64,14 +67,20 @@ namespace RestaurantPOS.Services.Services
             // 읽기 전용 조회라 추적하지 않는다. 다른 컨텍스트가 방금 바꾼 결제 상태도 그대로 읽힌다.
             var query = _unitOfWork.OrderRepository.Query()
                 .AsNoTracking()
-                .Where(o => o.Status == "Completed" || o.Status == "Cancelled");
+                .Where(o => o.Status == "Completed" || o.Status == "Cancelled")
+                // 결제 기록이 없는 주문은 "결제 전에 취소한 주문"(취소한 메뉴가 남아 있는 주문)만 보여 준다.
+                // 합석으로 비워진 주문은 메뉴가 모두 옮겨 가서 여기에 걸리지 않는다.
+                .Where(o => o.PaymentDate != null || o.OrderDetails.Any(d => d.Status == OrderDetailStatus.Cancelled));
 
-            // 날짜 필터
+            // 날짜 필터: 결제 시각 기준. 결제 전에 취소한 주문은 취소 시각(마지막 수정 시각)을 쓴다.
             if (filter.StartDate.HasValue)
-                query = query.Where(o => o.PaymentDate >= filter.StartDate.Value);
-            
+                query = query.Where(o => (o.PaymentDate ?? o.UpdatedAt) >= filter.StartDate.Value);
+
             if (filter.EndDate.HasValue)
-                query = query.Where(o => o.PaymentDate <= filter.EndDate.Value);
+                query = query.Where(o => (o.PaymentDate ?? o.UpdatedAt) <= filter.EndDate.Value);
+
+            if (filter.ShowOnlyVoided)
+                query = query.Where(o => o.PaymentDate == null);
 
             // 주문 상태 필터
             if (!string.IsNullOrEmpty(filter.OrderStatus))
@@ -280,6 +289,7 @@ namespace RestaurantPOS.Services.Services
                 TableName = order.Table?.TableName,
                 OrderDate = order.OrderDate,
                 PaidAt = order.PaymentDate,
+                VoidedAt = order.PaymentDate == null && order.Status == "Cancelled" ? order.UpdatedAt : null,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.Status,
                 OrderDetails = order.OrderDetails.Select(x => x.ToDto()).ToList(),

@@ -16,12 +16,129 @@ namespace RestaurantPOS.Tests.Services
 
         private PaymentHistoryService CreateService() => new(new UnitOfWork(_database.CreateContext()));
 
+        private TestStore? _store;
+
         private void Seed(Func<TestStore, IEnumerable<Core.Entities.Order>> orders)
         {
             using var context = _database.CreateContext();
-            var store = TestStore.Create(context);
-            context.Orders.AddRange(orders(store));
+            _store = TestStore.Create(context);
+            context.Orders.AddRange(orders(_store));
             context.SaveChanges();
+        }
+
+        [Fact]
+        public async Task 결제_전에_취소한_주문은_취소_시각으로_목록에_나오고_합계와_결제_건수에는_들어가지_않는다()
+        {
+            Seed(s => new[]
+            {
+                TestStore.PaidOrder(s.Table1, "T-001", Noon, 20000m, "Cash"),
+                TestStore.VoidedOrder(s.Table2, "T-002", Noon.AddMinutes(30), s.Bulgogi, 2, "고객 변심"),
+                TestStore.PaidOrder(s.Table1, "T-003", Noon.AddHours(1), 30000m, "Card"),
+                TestStore.VoidedOrder(s.Table2, "Y-009", Noon.AddDays(-1), s.Cola, 1, "주문 실수")
+            });
+
+            var (items, totalCount) = await CreateService().GetPaymentHistoryAsync(Today());
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(Today());
+
+            Assert.Equal(new[] { "T-003", "T-002", "T-001" }, items.Select(i => i.OrderNumber));
+            Assert.Equal(3, totalCount);
+            var voided = items[1];
+            Assert.True(voided.IsVoided);
+            Assert.Null(voided.PaidAt);
+            Assert.Equal(Noon.AddMinutes(30), voided.VoidedAt);
+            Assert.Equal(Noon.AddMinutes(30), voided.ClosedAt);
+            Assert.Equal(0m, voided.TotalAmount);
+            Assert.Equal(24000m, voided.CancelledItemsAmount);
+            Assert.Equal("고객 변심", Assert.Single(voided.OrderDetails).Note);
+            Assert.False(voided.HasPayments);
+
+            Assert.Equal(2, summary.OrderCount);
+            Assert.Equal(1, summary.VoidedCount);
+            Assert.Equal(50000m, summary.PaidTotal);
+        }
+
+        [Fact]
+        public async Task 결제_전_취소_주문은_결제수단_필터에서는_빠지고_주문_취소_필터에서는_그것만_나온다()
+        {
+            Seed(s => new[]
+            {
+                TestStore.PaidOrder(s.Table1, "T-001", Noon, 20000m, "Cash"),
+                TestStore.VoidedOrder(s.Table2, "T-002", Noon.AddMinutes(30), s.Bulgogi, 1, "품절"),
+                TestStore.PaidOrder(s.Table1, "T-003", Noon.AddHours(1), 9000m, "Cash", paymentStatus: "Cancelled")
+            });
+
+            var cash = Today();
+            cash.PaymentMethod = "현금";
+            Assert.Equal(new[] { "T-001" }, (await CreateService().GetPaymentHistoryAsync(cash)).Items.Select(i => i.OrderNumber));
+
+            var onlyVoided = Today();
+            onlyVoided.ShowOnlyVoided = true;
+            var (items, _) = await CreateService().GetPaymentHistoryAsync(onlyVoided);
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(onlyVoided);
+            Assert.Equal(new[] { "T-002" }, items.Select(i => i.OrderNumber));   // 결제를 취소한 T-003은 다른 종류다
+            Assert.Equal(0, summary.OrderCount);
+            Assert.Equal(1, summary.VoidedCount);
+            Assert.Equal(0m, summary.PaidTotal);
+
+            var search = Today();
+            search.SearchText = "T-002";
+            Assert.Single((await CreateService().GetPaymentHistoryAsync(search)).Items);
+        }
+
+        [Fact]
+        public async Task 새벽에_취소한_주문은_마감_시각_전이면_전날_영업일에_들어간다()
+        {
+            var dawn = new DateTime(2026, 11, 15, 4, 30, 0);
+            Seed(s => new[] { TestStore.VoidedOrder(s.Table1, "N-001", dawn, s.Kimchi, 1, "고객 변심") });
+
+            PaymentHistoryFilterDTO BusinessDay(DateTime date) => new()
+            {
+                StartDate = Core.Time.BusinessDay.StartOf(date, 5),
+                EndDate = Core.Time.BusinessDay.EndOf(date, 5)
+            };
+
+            Assert.Single((await CreateService().GetPaymentHistoryAsync(BusinessDay(new DateTime(2026, 11, 14)))).Items);
+            Assert.Empty((await CreateService().GetPaymentHistoryAsync(BusinessDay(new DateTime(2026, 11, 15)))).Items);
+        }
+
+        [Fact]
+        public async Task 주문_화면에서_취소한_주문과_합석으로_비워진_주문을_구분해_취소한_주문만_보여_준다()
+        {
+            Seed(_ => Array.Empty<Core.Entities.Order>());
+            var printer = new RecordingPrintService();
+            RestaurantPOS.Services.OrderService Orders() => new(new UnitOfWork(_database.CreateContext()), printer);
+            async Task<int> SendAsync(Core.Entities.Table table, Core.Entities.MenuItem menu)
+            {
+                var order = await Orders().GetOrCreateActiveOrderAsync(table.TableId);
+                await new RestaurantPOS.Services.TableService(new UnitOfWork(_database.CreateContext())).OccupyTableAsync(table.TableId, order.OrderId);
+                await Orders().AddOrderItemsAsync(order.OrderId, new[]
+                {
+                    new OrderItemDTO { MenuItemId = menu.MenuItemId, MenuItemName = menu.ItemName, Quantity = 1, UnitPrice = menu.Price, SubTotal = menu.Price }
+                });
+                await Orders().ConfirmPendingItemsAsync(order.OrderId);
+                return order.OrderId;
+            }
+
+            // 테이블1 주문은 손님이 취소했고, 그 뒤 새 주문은 테이블2와 합석했다.
+            var voidedId = await SendAsync(_store!.Table1, _store.Kimchi);
+            await Orders().CancelOrderAsync(voidedId, "고객 변심");
+            var mergedAwayId = await SendAsync(_store.Table1, _store.Cola);
+            var keptId = await SendAsync(_store.Table2, _store.Bulgogi);
+            await Orders().MoveOrderAsync(mergedAwayId, _store.Table2.TableId, allowMerge: true);
+
+            var filter = new PaymentHistoryFilterDTO { StartDate = DateTime.Today.AddDays(-1), EndDate = DateTime.Today.AddDays(2) };
+            var (items, _) = await CreateService().GetPaymentHistoryAsync(filter);
+
+            var only = Assert.Single(items);
+            Assert.Equal(voidedId, only.OrderId);
+            Assert.True(only.IsVoided);
+            Assert.Equal(8000m, only.CancelledItemsAmount);
+
+            // 취소 시각은 그 뒤에 다른 저장이 일어나도 바뀌지 않는다(다른 주문의 결제).
+            var voidedAt = only.VoidedAt;
+            await Orders().ProcessPaymentAsync(keptId, "Cash");
+            var again = (await CreateService().GetPaymentHistoryAsync(filter)).Items.Single(i => i.OrderId == voidedId);
+            Assert.Equal(voidedAt, again.VoidedAt);
         }
 
         private static PaymentHistoryFilterDTO Today() => new()

@@ -45,6 +45,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         private int _failedSyncCount;
         private bool _isLoading;
         private int _resultCount;
+        private int _voidedCount;
         private string _searchText = string.Empty;
         private string _appliedSearch = string.Empty;
         private decimal _resultPaidTotal;
@@ -80,7 +81,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             SearchCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
             LoadMoreCommand = new DelegateCommand(async () => await LoadMoreAsync(), () => HasMore && !IsLoading);
             ApplySearchCommand = new DelegateCommand(async () => await ApplySearchAsync());
-            ReprintReceiptCommand = new DelegateCommand(async () => await ReprintReceiptAsync());
+            ReprintReceiptCommand = new DelegateCommand(async () => await ReprintReceiptAsync(), () => SelectedOrder is { IsVoided: false });
             CancelPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await CancelPaymentAsync(p));
             RetryPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetryPaymentAsync(p));
             RetrySyncCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetrySyncAsync(p));
@@ -98,6 +99,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 {
                     RaisePropertyChanged(nameof(SelectedOrder));
                     RaisePropertyChanged(nameof(IsOrderSelected));
+                    ReprintReceiptCommand.RaiseCanExecuteChanged();
                 }
             }
         }
@@ -212,14 +214,45 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             }
         }
 
+        /// <summary>조회 조건에 맞는, 결제 전에 취소한 주문 수. 결제 건수와 합계에는 들어가지 않는다.</summary>
+        public int VoidedCount
+        {
+            get => _voidedCount;
+            private set
+            {
+                if (SetProperty(ref _voidedCount, value))
+                {
+                    RaiseLoadedChanged();
+                }
+            }
+        }
+
+        /// <summary>목록에 나올 전체 행 수(결제 건 + 결제 전 취소 건).</summary>
+        public int TotalRowCount => ResultCount + VoidedCount;
+
         /// <summary>아직 불러오지 않은 행이 있는지.</summary>
-        public bool HasMore => Orders.Count < ResultCount;
+        public bool HasMore => Orders.Count < TotalRowCount;
 
-        public int RemainingCount => Math.Max(0, ResultCount - Orders.Count);
+        public int RemainingCount => Math.Max(0, TotalRowCount - Orders.Count);
 
-        /// <summary>머리줄의 건수. 일부만 불러왔으면 "120건 중 50건 표시".</summary>
-        public string CountText => (IsSearching ? "검색 " : string.Empty) +
-            (HasMore ? $"{ResultCount:N0}건 중 {Orders.Count:N0}건 표시" : $"{ResultCount:N0}건");
+        /// <summary>
+        /// 머리줄의 건수. 일부만 불러왔으면 "120건 중 50건 표시". 결제 전에 취소한 주문은 결제 건수에 섞지 않고
+        /// "14건 · 주문 취소 1건"처럼 따로 적는다.
+        /// </summary>
+        public string CountText
+        {
+            get
+            {
+                var prefix = IsSearching ? "검색 " : string.Empty;
+                if (VoidedCount == 0)
+                {
+                    return prefix + (HasMore ? $"{ResultCount:N0}건 중 {Orders.Count:N0}건 표시" : $"{ResultCount:N0}건");
+                }
+
+                var counts = $"{ResultCount:N0}건 · 주문 취소 {VoidedCount:N0}건";
+                return prefix + (HasMore ? $"{counts} ({TotalRowCount:N0}건 중 {Orders.Count:N0}건 표시)" : counts);
+            }
+        }
 
         /// <summary>조회 조건에 맞는 전체 결제 합계.</summary>
         public decimal ResultPaidTotal
@@ -303,6 +336,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 "카드" => "Card",
                 _ => null
             },
+            ShowOnlyVoided = MethodFilter == "주문 취소",
             ShowOnlySyncFailed = ShowOnlySyncFailed,
             SearchText = _appliedSearch.Length > 0 ? _appliedSearch : null,
             Offset = offset,
@@ -335,6 +369,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 // 목록을 다시 불러와도 보던 주문은 계속 선택해 둔다(취소·재결제 후 상세 유지).
                 SelectedRow = Orders.FirstOrDefault(o => o.Order.OrderId == selectedId);
                 ResultCount = summary.OrderCount;
+                VoidedCount = summary.VoidedCount;
                 ResultPaidTotal = summary.PaidTotal;
             }
             catch (Exception ex)
@@ -377,7 +412,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 }
 
                 // 그사이 새 결제가 생겼으면 건수만 맞춘다(합계는 다음 조회 때 갱신).
-                ResultCount = Math.Max(totalCount, Orders.Count);
+                ResultCount = Math.Max(totalCount, Orders.Count) - VoidedCount;
             }
             catch (Exception ex)
             {
@@ -393,6 +428,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 
         private void RaiseLoadedChanged()
         {
+            RaisePropertyChanged(nameof(TotalRowCount));
             RaisePropertyChanged(nameof(HasMore));
             RaisePropertyChanged(nameof(RemainingCount));
             RaisePropertyChanged(nameof(CountText));
@@ -534,7 +570,10 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         Paid,
         Repaid,
         Cancelled,
-        SyncFailed
+        SyncFailed,
+
+        /// <summary>결제하기 전에 주문을 통째로 취소했다(결제 기록 없음).</summary>
+        Voided
     }
 
     /// <summary>List row with a payment-level status (the order status alone hides cancellations).</summary>
@@ -546,14 +585,27 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 
             // 목록은 결제 시각으로 거르고 정렬하므로 표시도 결제 시각이다. 주문한 날과 결제한 날이 다르면
             // 하루만 조회해도 날짜를 붙여, 전날 주문이 오늘 시각처럼 읽히지 않게 한다.
-            var paidAt = order.PaidAt ?? order.OrderDate;
+            var paidAt = order.ClosedAt;
             var crossesDay = paidAt.Date != order.OrderDate.Date;
             // 한국어 로캘은 날짜 구분자를 '-'로 바꾸므로 형식을 고정한다.
             TimeText = paidAt.ToString(showDate || crossesDay ? "M/d HH:mm" : "HH:mm", CultureInfo.InvariantCulture);
             DetailTimeText = order.PaidAt is { } paid
                 ? $"주문 {order.OrderDate:yyyy-MM-dd HH:mm} · 결제 {paid:yyyy-MM-dd HH:mm}"
-                : $"주문 {order.OrderDate:yyyy-MM-dd HH:mm}";
+                : order.VoidedAt is { } voided
+                    ? $"주문 {order.OrderDate:yyyy-MM-dd HH:mm} · 취소 {voided:yyyy-MM-dd HH:mm}"
+                    : $"주문 {order.OrderDate:yyyy-MM-dd HH:mm}";
+
+            // 결제 전 취소 주문은 주문 금액이 0이 되므로, 취소하기 전 금액을 취소선으로 보여 준다.
+            AmountText = $"{(order.IsVoided ? order.CancelledItemsAmount : order.TotalAmount):N0}원";
         }
+
+        /// <summary>목록 행의 금액. 결제 전 취소 주문은 취소 전 금액이다.</summary>
+        public string AmountText { get; }
+
+        public bool IsVoided => Order.IsVoided;
+
+        /// <summary>결제 전 취소 주문의 상세 안내.</summary>
+        public string VoidedNotice => $"결제 전에 취소한 주문입니다. 취소한 메뉴 {Order.CancelledItemsAmount:N0}원은 매출에 들어가지 않습니다.";
 
         public PaymentHistoryDTO Order { get; }
 
@@ -567,6 +619,11 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         {
             get
             {
+                if (Order.IsVoided)
+                {
+                    return PaymentRowState.Voided;
+                }
+
                 if (Order.HasSyncError)
                 {
                     return PaymentRowState.SyncFailed;
@@ -586,6 +643,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             PaymentRowState.SyncFailed => "동기화 실패",
             PaymentRowState.Cancelled => "취소됨",
             PaymentRowState.Repaid => "재결제",
+            PaymentRowState.Voided => "주문 취소",
             _ => "결제 완료"
         };
     }

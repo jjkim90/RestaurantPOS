@@ -138,6 +138,37 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
+        public async Task 결제_전에_취소한_주문은_주문_취소로_보이고_건수와_합계에_섞이지_않으며_영수증을_다시_뽑을_수_없다()
+        {
+            using (var context = _database.CreateContext())
+            {
+                var table = context.Tables.First();
+                var menu = context.MenuItems.First(m => m.ItemName == "불고기");
+                context.Orders.Add(TestStore.VoidedOrder(table, "20260101-900", DateTime.Now.AddMinutes(-2), menu, 2, "고객 변심"));
+                context.SaveChanges();
+            }
+
+            var viewModel = CreateViewModel();
+            await viewModel.LoadPaymentHistoryAsync();
+
+            Assert.Equal(2, viewModel.Orders.Count);
+            Assert.Equal("1건 · 주문 취소 1건", viewModel.CountText);
+            Assert.Equal(20000m, viewModel.ResultPaidTotal);
+            Assert.False(viewModel.HasMore);
+
+            var voided = viewModel.Orders[0];   // 가장 최근에 닫힌 주문
+            Assert.Equal(PaymentRowState.Voided, voided.State);
+            Assert.Equal("주문 취소", voided.StateText);
+            Assert.Equal("24,000원", voided.AmountText);
+            Assert.Contains("· 취소 ", voided.DetailTimeText);
+
+            viewModel.SelectedRow = voided;
+            Assert.False(viewModel.ReprintReceiptCommand.CanExecute());
+            viewModel.SelectedRow = viewModel.Orders[1];
+            Assert.True(viewModel.ReprintReceiptCommand.CanExecute());
+        }
+
+        [Fact]
         public async Task 검색어를_적용하면_결과와_요약이_함께_좁혀지고_지우면_돌아온다()
         {
             SeedExtraOrders(3);

@@ -20,6 +20,10 @@
                     <Setter Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
                     <Setter Property="TextElement.Foreground" Value="{DynamicResource PosTextMutedBrush}" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PaymentRowState.Voided}">
+                    <Setter Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource PosTextMutedBrush}" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PaymentRowState.Repaid}">
                     <Setter Property="Background" Value="{DynamicResource PosPrimarySoftBrush}" />
                     <Setter Property="TextElement.Foreground" Value="{DynamicResource PosPrimaryTextBrush}" />
@@ -66,8 +70,18 @@
                         <Run Text="{Binding Order.OrderNumber, Mode=OneWay}" />
                     </TextBlock>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Style="{StaticResource PosTextAmount}"
-                           Text="{Binding Order.TotalAmount, StringFormat={}{0:N0}원}" />
+                <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Text="{Binding AmountText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource PosTextAmount}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsVoided}" Value="True">
+                                    <Setter Property="TextDecorations" Value="Strikethrough" />
+                                    <Setter Property="Foreground" Value="{DynamicResource PosTextSubtleBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <Border Grid.Column="2" Style="{StaticResource RowStateChip}" MinWidth="72">
                     <TextBlock HorizontalAlignment="Center" Text="{Binding StateText}" />
                 </Border>
@@ -120,7 +134,7 @@
                 </Grid>
 
                 <DockPanel Grid.Row="2" Margin="0,0,0,12">
-                    <Button DockPanel.Dock="Right" Command="{Binding ToggleSyncFailedCommand}" Padding="12,0" MinHeight="40"
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Top" Command="{Binding ToggleSyncFailedCommand}" Padding="12,0" MinHeight="40"
                             AutomationProperties.Name="동기화 실패만 보기">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PosButtonGhost}">
@@ -140,14 +154,17 @@
                             <TextBlock Margin="6,0,0,0" Text="{Binding FailedSyncCount, StringFormat='동기화 실패 {0}'}" />
                         </StackPanel>
                     </Button>
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="전체" Margin="0,0,6,0" MinHeight="40"
+                    <WrapPanel>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="전체" Margin="0,0,6,4" MinHeight="40"
                                      IsChecked="True" Command="{Binding SelectMethodCommand}" CommandParameter="전체" />
-                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="현금" Margin="0,0,6,0" MinHeight="40"
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="현금" Margin="0,0,6,4" MinHeight="40"
                                      Command="{Binding SelectMethodCommand}" CommandParameter="현금" />
-                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="카드" Margin="0,0,6,0" MinHeight="40"
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="카드" Margin="0,0,6,4" MinHeight="40"
                                      Command="{Binding SelectMethodCommand}" CommandParameter="카드" />
-                    </StackPanel>
+                        <!-- 결제 전에 취소한 주문만 보기. 결제 수단이 없는 건이라 현금·카드와 같은 묶음에서 고른다. -->
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="Method" Content="주문 취소" Margin="0,0,6,4" MinHeight="40"
+                                     Command="{Binding SelectMethodCommand}" CommandParameter="주문 취소" AutomationProperties.Name="주문 취소만 보기" />
+                    </WrapPanel>
                 </DockPanel>
 
                 <!-- Search: 영수증을 들고 온 손님의 결제를 주문번호·금액으로 바로 찾는다. -->
@@ -248,39 +265,61 @@
                                                    Text="{Binding SelectedOrder.PaidAmount, StringFormat={}{0:N0}원}" AutomationProperties.AutomationId="DetailPaid" />
                                     </StackPanel>
                                     <StackPanel>
-                                        <TextBlock Style="{StaticResource PosTextCaption}" Text="취소 금액" />
+                                        <TextBlock Style="{StaticResource PosTextCaption}" Text="결제 취소 금액" />
                                         <TextBlock Style="{StaticResource PosTextAmount}" FontSize="{StaticResource PosFontSizeTitle}" Foreground="{DynamicResource PosTextMutedBrush}"
                                                    Text="{Binding SelectedOrder.CancelledAmount, StringFormat={}{0:N0}원}" AutomationProperties.AutomationId="DetailCancelled" />
                                     </StackPanel>
                                 </UniformGrid>
                             </Border>
 
-                            <!-- Menu -->
+                            <!-- 결제 전에 취소한 주문: 왜 금액이 0인지 한 줄로 알린다. -->
+                            <Border Margin="0,12,0,0" Padding="14,10" CornerRadius="{StaticResource PosRadius}" Background="{DynamicResource PosSurfaceAltBrush}"
+                                    Visibility="{Binding SelectedRow.IsVoided, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                    AutomationProperties.AutomationId="VoidedNotice">
+                                <TextBlock Style="{StaticResource PosTextMuted}" TextWrapping="Wrap" TextTrimming="None" Text="{Binding SelectedRow.VoidedNotice}" />
+                            </Border>
+
+                            <!-- Menu: 취소한 메뉴는 취소선과 사유로 구분한다(금액 합계에는 들어가지 않는다). -->
                             <TextBlock Margin="0,24,0,8" Style="{StaticResource PosSectionLabel}" Text="주문 메뉴" />
                             <ItemsControl ItemsSource="{Binding SelectedOrder.OrderDetails}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type dto:OrderDetailDTO}">
-                                        <Grid MinHeight="40" Margin="0,0,0,2">
+                                        <Grid x:Name="Row" MinHeight="40" Margin="0,0,0,2">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="100" />
                                                 <ColumnDefinition Width="56" />
                                                 <ColumnDefinition Width="110" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextBody}" Text="{Binding MenuItemName}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock x:Name="NameText" Style="{StaticResource PosTextBody}" Text="{Binding MenuItemName}" />
+                                                <TextBlock x:Name="ReasonText" Style="{StaticResource PosTextCaption}" Visibility="Collapsed"
+                                                           Text="{Binding Note, StringFormat='취소 · {0}'}" />
+                                            </StackPanel>
                                             <TextBlock Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource PosTextMuted}"
                                                        Typography.NumeralAlignment="Tabular" Text="{Binding UnitPrice, StringFormat={}{0:N0}원}" />
                                             <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource PosTextMuted}"
                                                        Typography.NumeralAlignment="Tabular" Text="{Binding Quantity, StringFormat='×{0}'}" />
-                                            <TextBlock Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource PosTextAmount}"
+                                            <TextBlock x:Name="SubTotalText" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource PosTextAmount}"
                                                        Text="{Binding SubTotal, StringFormat={}{0:N0}원}" />
                                         </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Status}" Value="Cancelled">
+                                                <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
+                                                <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource PosTextSubtleBrush}" />
+                                                <Setter TargetName="SubTotalText" Property="TextDecorations" Value="Strikethrough" />
+                                                <Setter TargetName="SubTotalText" Property="Foreground" Value="{DynamicResource PosTextSubtleBrush}" />
+                                                <Setter TargetName="ReasonText" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
                             <!-- Payments -->
                             <TextBlock Margin="0,24,0,8" Style="{StaticResource PosSectionLabel}" Text="결제 기록" />
+                            <TextBlock Style="{StaticResource PosTextMuted}" Text="결제 기록이 없습니다."
+                                       Visibility="{Binding SelectedOrder.HasPayments, Converter={StaticResource InverseBooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
                             <ItemsControl ItemsSource="{Binding SelectedOrder.PaymentTransactions}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type dto:PaymentTransactionDTO}">

@@ -39,6 +39,30 @@ namespace RestaurantPOS.Tests.Infrastructure
             return new TestStore { Table1 = table1, Table2 = table2, Kimchi = kimchi, Bulgogi = bulgogi, Cola = cola };
         }
 
+        /// <summary>결제하기 전에 통째로 취소한 주문(메뉴 한 줄이 사유와 함께 취소로 남는다).</summary>
+        public static Order VoidedOrder(Table table, string orderNumber, DateTime voidedAt, MenuItem menu, int quantity, string reason)
+        {
+            var order = new Order
+            {
+                TableId = table.TableId,
+                OrderNumber = orderNumber,
+                OrderDate = voidedAt.AddMinutes(-20),
+                TotalAmount = 0m,
+                Status = "Cancelled",
+                UpdatedAt = voidedAt
+            };
+            order.OrderDetails.Add(new OrderDetail
+            {
+                MenuItemId = menu.MenuItemId,
+                Quantity = quantity,
+                UnitPrice = menu.Price,
+                SubTotal = menu.Price * quantity,
+                Status = Core.Enums.OrderDetailStatus.Cancelled,
+                Note = reason
+            });
+            return order;
+        }
+
         /// <summary>결제까지 마친 주문(결제 1건)을 만든다. 취소 상태면 주문도 취소로 둔다.</summary>
         public static Order PaidOrder(Table table, string orderNumber, DateTime paidAt, decimal amount, string method,
             string paymentStatus = "Completed", string syncStatus = "Synced")
