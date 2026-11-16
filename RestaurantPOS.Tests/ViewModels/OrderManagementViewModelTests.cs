@@ -110,25 +110,64 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
-        public async Task 사용_중인_테이블은_고르기_창에서_고를_수_없게_보인다()
+        public async Task 사용_중인_테이블을_고르면_합석을_확인하고_두_주문을_합친다()
         {
             var other = await OpenTableAsync(_store.Table2);
             Tap(other, "콜라");
             await other.ConfirmOrderAsync();
             var viewModel = await OpenWithSentKimchiAsync(1);
+            _dialogs.ShowResults.Enqueue(PickerItem(_store.Table2, TableStatus.Occupied));
+            _dialogs.ConfirmAnswers.Enqueue(true);
 
             await viewModel.MoveTableAsync();
 
             var picker = Assert.IsType<TablePickerDialogViewModel>(_dialogs.Shown[^1]);
             var table2 = Assert.Single(Assert.Single(picker.Groups).Tables);
             Assert.True(table2.IsOccupied);
-            Assert.False(table2.IsSelectable);
+            Assert.True(table2.IsSelectable);
+            Assert.Equal("사용중 · 합석", table2.StatusText);
+            Assert.Equal("테이블2과(와) 합석할까요?", _dialogs.Confirms[^1]);
+            Assert.Equal("테이블1 주문을 테이블2에 합쳤습니다.", _toasts.Shown[^1].Message);
+
+            using var context = _database.CreateContext();
+            var open = context.Orders.Single(o => o.Status == "Pending");
+            Assert.Equal(_store.Table2.TableId, open.TableId);
+            Assert.Equal(10000m, open.TotalAmount);
+            Assert.Equal(TableStatus.Available, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.True(Assert.Single(_printer.TableChanges).Merged);
+        }
+
+        [Fact]
+        public async Task 합석_확인에서_취소하면_아무것도_바뀌지_않는다()
+        {
+            var other = await OpenTableAsync(_store.Table2);
+            Tap(other, "콜라");
+            await other.ConfirmOrderAsync();
+            var viewModel = await OpenWithSentKimchiAsync(1);
+            _dialogs.ShowResults.Enqueue(PickerItem(_store.Table2, TableStatus.Occupied));
+            _dialogs.ConfirmAnswers.Enqueue(false);
+
+            await viewModel.MoveTableAsync();
+
+            Assert.True(viewModel.HasSavedOrder);
+            Assert.Empty(_printer.TableChanges);
+            using var context = _database.CreateContext();
+            Assert.Equal(2, context.Orders.Count(o => o.Status == "Pending"));
+        }
+
+        [Fact]
+        public void 예약이나_정리_중인_테이블은_고를_수_없다()
+        {
+            var reserved = PickerItem(_store.Table2, TableStatus.Reserved);
+            var picker = new TablePickerDialogViewModel("테이블1 옮기기", string.Empty, new[] { new TablePickerGroup("홀", new[] { reserved }) });
+
+            Assert.False(reserved.IsSelectable);
             Assert.False(picker.HasSelectableTable);
 
             // 고를 수 없는 항목은 눌러도 창이 닫히지 않는다.
             var closed = false;
             picker.CloseRequested += (_, _) => closed = true;
-            picker.SelectCommand.Execute(table2);
+            picker.SelectCommand.Execute(reserved);
             Assert.False(closed);
         }
 

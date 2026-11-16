@@ -9,13 +9,13 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public bool IsAvailable => Status == TableStatus.Available;
         public bool IsOccupied => Status == TableStatus.Occupied;
 
-        /// <summary>빈 테이블만 고를 수 있다.</summary>
-        public bool IsSelectable => IsAvailable;
+        /// <summary>빈 테이블은 이동, 사용 중인 테이블은 합석으로 고를 수 있다. 예약·정리 중은 고를 수 없다.</summary>
+        public bool IsSelectable => IsAvailable || IsOccupied;
 
         public string StatusText => Status switch
         {
             TableStatus.Available => "빈 테이블",
-            TableStatus.Occupied => "사용중",
+            TableStatus.Occupied => "사용중 · 합석",
             TableStatus.Reserved => "예약됨",
             TableStatus.Cleaning => "정리중",
             _ => "사용 불가"

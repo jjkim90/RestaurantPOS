@@ -34,9 +34,10 @@ namespace RestaurantPOS.Core.Interfaces
 
         /// <summary>
         /// 진행 중인 주문을 다른 테이블로 옮긴다. 주문의 테이블과 두 테이블의 상태를 한 번에 저장하고 주방에
-        /// 알린다. 대상이 사용 중이면 거부한다(고르는 사이에 다른 손님이 앉았을 수 있다).
+        /// 알린다. 대상이 사용 중이면 <paramref name="allowMerge"/>가 true일 때만 그 테이블의 주문에 합친다(합석).
+        /// false인데 사용 중이면 거부한다(빈 테이블을 골랐는데 그사이 다른 손님이 앉은 경우).
         /// </summary>
-        Task<TableChangeResult> MoveOrderAsync(int orderId, int targetTableId);
+        Task<TableChangeResult> MoveOrderAsync(int orderId, int targetTableId, bool allowMerge = false);
         Task<OrderDTO> GetOrderWithDetailsAsync(int orderId);  // 상세 정보 포함한 주문 조회
         Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId);  // 대기 중인 주문 항목 조회
         Task<IEnumerable<OrderDetailDTO>> GetConfirmedOrderDetailsAsync(int orderId);  // 확정된 주문 항목 조회

@@ -247,6 +247,74 @@ namespace RestaurantPOS.Tests.Services
         }
 
         [Fact]
+        public async Task 합석하면_메뉴가_대상_주문으로_모이고_원래_주문은_닫히고_원래_테이블은_빈다()
+        {
+            var fromOrderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 2), Item(_store.Cola, 1));
+            await CreateService().CancelOrderItemAsync(DetailId(fromOrderId, _store.Cola), 1, "품절");
+            var toOrderId = await CreateConfirmedOrderAsync(_store.Table2, Item(_store.Bulgogi, 1));
+
+            var result = await CreateService().MoveOrderAsync(fromOrderId, _store.Table2.TableId, allowMerge: true);
+
+            Assert.True(result.Merged);
+            Assert.Equal(toOrderId, result.Order.OrderId);
+            Assert.Equal(28000m, result.Order.TotalAmount);              // 불고기 12,000 + 김치찌개 16,000 (취소한 콜라 제외)
+            Assert.Equal(3, DetailsOf(toOrderId).Count);                 // 취소 기록도 함께 따라간다
+            Assert.Empty(DetailsOf(fromOrderId));
+            Assert.Equal(TableStatus.Available, StatusOf(_store.Table1));
+            Assert.Equal(TableStatus.Occupied, StatusOf(_store.Table2));
+            using (var context = _database.CreateContext())
+            {
+                var closed = context.Orders.Single(o => o.OrderId == fromOrderId);
+                Assert.Equal("Cancelled", closed.Status);
+                Assert.Equal(0m, closed.TotalAmount);
+                Assert.Equal(28000m, context.Orders.Single(o => o.OrderId == toOrderId).TotalAmount);
+            }
+
+            // 주방에는 자리를 옮긴 살아 있는 메뉴만 알린다.
+            var ticket = Assert.Single(_printer.TableChanges);
+            Assert.True(ticket.Merged);
+            Assert.Equal(("테이블1", "테이블2"), (ticket.From, ticket.To));
+            Assert.Equal("김치찌개", Assert.Single(ticket.Items).MenuItemName);
+
+            // 합친 주문은 한 번에 결제된다.
+            var paid = await CreateService().ProcessPaymentAsync(toOrderId, "Card");
+            Assert.Equal(28000m, paid.TotalAmount);
+        }
+
+        [Fact]
+        public async Task 합석을_고른_사이에_대상_테이블이_비었으면_그냥_옮긴다()
+        {
+            var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+
+            var result = await CreateService().MoveOrderAsync(orderId, _store.Table2.TableId, allowMerge: true);
+
+            Assert.False(result.Merged);
+            Assert.Equal(orderId, result.Order.OrderId);
+            Assert.Equal(TableStatus.Occupied, StatusOf(_store.Table2));
+        }
+
+        [Fact]
+        public async Task 합석_저장이_중간에_실패하면_두_주문과_두_테이블이_모두_그대로다()
+        {
+            var fromOrderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 2));
+            var toOrderId = await CreateConfirmedOrderAsync(_store.Table2, Item(_store.Bulgogi, 1));
+            // 메뉴를 옮기는 첫 저장은 통과시키고, 주문과 테이블을 닫는 두 번째 저장에서 실패시킨다.
+            _failSaves.When = context => context.ChangeTracker.Entries<Order>().Any(e => e.State == EntityState.Modified);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => CreateService().MoveOrderAsync(fromOrderId, _store.Table2.TableId, allowMerge: true));
+
+            _failSaves.When = null;
+            Assert.Single(DetailsOf(fromOrderId));
+            Assert.Single(DetailsOf(toOrderId));
+            Assert.Equal(TableStatus.Occupied, StatusOf(_store.Table1));
+            using var context = _database.CreateContext();
+            Assert.Equal("Pending", context.Orders.Single(o => o.OrderId == fromOrderId).Status);
+            Assert.Equal(16000m, context.Orders.Single(o => o.OrderId == fromOrderId).TotalAmount);
+            Assert.Equal(12000m, context.Orders.Single(o => o.OrderId == toOrderId).TotalAmount);
+            Assert.Empty(_printer.TableChanges);
+        }
+
+        [Fact]
         public async Task 같은_테이블이나_쓸_수_없는_테이블이나_결제가_끝난_주문은_옮기지_않는다()
         {
             var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));

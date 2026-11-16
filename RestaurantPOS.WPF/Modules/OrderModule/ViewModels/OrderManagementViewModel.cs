@@ -617,7 +617,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         /// <summary>
         /// 주문을 다른 테이블로 옮긴다. 보내지 않은 메뉴가 있으면 먼저 주방으로 보낼지 묻고(옮긴 뒤에는 화면을
-        /// 나가므로 그대로 두면 사라진다), 홀별 빈 테이블 중에서 고른다.
+        /// 나가므로 그대로 두면 사라진다), 홀별 테이블 중에서 고른다. 빈 테이블이면 이동, 사용 중이면 합석이다.
         /// </summary>
         internal async Task MoveTableAsync()
         {
@@ -647,12 +647,22 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     return;
                 }
 
+                // 사용 중인 테이블을 골랐으면 두 주문이 하나로 합쳐진다는 것을 한 번 더 확인한다.
+                if (target.IsOccupied && !await _dialogService.ConfirmAsync(
+                        $"{target.TableName}과(와) 합석할까요?",
+                        $"{TableDisplayName}의 메뉴를 {target.TableName} 주문에 합칩니다. 합친 뒤에는 한 주문으로 계산하고, {TableDisplayName}은(는) 비워집니다.",
+                        "합석",
+                        "취소"))
+                {
+                    return;
+                }
+
                 IsBusy = true;
                 TableChangeResult result;
                 await _dbSemaphore.WaitAsync();
                 try
                 {
-                    result = await _orderService.MoveOrderAsync(_currentOrderId, target.TableId);
+                    result = await _orderService.MoveOrderAsync(_currentOrderId, target.TableId, allowMerge: target.IsOccupied);
                 }
                 finally
                 {
@@ -660,10 +670,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 }
 
                 var printed = result.Printed || await RetryKitchenPrintAsync(
-                    "테이블 이동은 저장됐지만 주방에는 전달되지 않았습니다.",
+                    $"{(result.Merged ? "합석" : "테이블 이동")}은 저장됐지만 주방에는 전달되지 않았습니다.",
                     () => _printService.PrintKitchenTableChangeAsync(result.Order, result.MovedItems, result.FromTableName, result.ToTableName, result.Merged),
                     result.Order.OrderId);
-                var done = $"{result.FromTableName} 주문을 {result.ToTableName}(으)로 옮겼습니다.";
+                var done = result.Merged
+                    ? $"{result.FromTableName} 주문을 {result.ToTableName}에 합쳤습니다."
+                    : $"{result.FromTableName} 주문을 {result.ToTableName}(으)로 옮겼습니다.";
                 if (printed)
                 {
                     _toastService.Show(done, ToastKind.Success);
@@ -716,7 +728,10 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 _dbSemaphore.Release();
             }
 
-            return new TablePickerDialogViewModel($"{TableDisplayName} 옮기기", "옮길 빈 테이블을 고르세요.", groups);
+            return new TablePickerDialogViewModel(
+                $"{TableDisplayName} 옮기기",
+                "빈 테이블을 고르면 옮기고, 사용 중인 테이블을 고르면 그 주문에 합칩니다(합석).",
+                groups);
         }
 
         /// <summary>결제 전 주문을 통째로 취소한다. 사유를 고르면 주문을 닫고 테이블을 비운 뒤 테이블 화면으로 돌아간다.</summary>
