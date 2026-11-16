@@ -3,6 +3,7 @@ using RestaurantPOS.Data.Repositories;
 using RestaurantPOS.Services;
 using RestaurantPOS.Services.Services;
 using RestaurantPOS.Tests.Infrastructure;
+using RestaurantPOS.WPF.Infrastructure.Time;
 using RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels;
 
 namespace RestaurantPOS.Tests.ViewModels
@@ -28,14 +29,47 @@ namespace RestaurantPOS.Tests.ViewModels
 
         public void Dispose() => _database.Dispose();
 
-        private PaymentHistoryViewModel CreateViewModel() => new(
+        private readonly FakeUserPreferences _preferences = new();
+
+        private PaymentHistoryViewModel CreateViewModel(TimeProvider? timeProvider = null) => new(
             new PaymentHistoryService(new UnitOfWork(_database.CreateContext())),
             new OrderService(new UnitOfWork(_database.CreateContext()), _printer),
             _printer,
             new FakePaymentSyncService(),
             _dialogs,
             _toasts,
-            null!);
+            null!,
+            new BusinessClock(timeProvider ?? TimeProvider.System, _preferences));
+
+        [Fact]
+        public async Task 오늘은_영업일_기준이라_자정을_넘긴_새벽에도_저녁_결제가_함께_보인다()
+        {
+            using (var context = _database.CreateContext())
+            {
+                var table = context.Tables.First();
+                context.Orders.AddRange(
+                    TestStore.PaidOrder(table, "EVENING", new DateTime(2026, 11, 14, 23, 30, 0), 30000m, "Card"),
+                    TestStore.PaidOrder(table, "AFTER-MIDNIGHT", new DateTime(2026, 11, 15, 0, 20, 0), 20000m, "Cash"),
+                    TestStore.PaidOrder(table, "DAWN-BEFORE", new DateTime(2026, 11, 14, 4, 0, 0), 10000m, "Cash"));
+                context.SaveChanges();
+            }
+
+            var viewModel = CreateViewModel(new FixedTimeProvider(new DateTime(2026, 11, 15, 0, 50, 0)));
+
+            await viewModel.LoadPaymentHistoryAsync();
+            Assert.Equal(new[] { "AFTER-MIDNIGHT", "EVENING" }, viewModel.Orders.Select(o => o.Order.OrderNumber));
+            Assert.Equal(50000m, viewModel.ResultPaidTotal);
+            Assert.Equal("11월 14일 (토)", viewModel.PeriodText);
+
+            await viewModel.OnSelectPeriodAsync("Yesterday");
+            Assert.Equal(new[] { "DAWN-BEFORE" }, viewModel.Orders.Select(o => o.Order.OrderNumber));
+
+            // 마감 시각을 자정으로 바꾸면 달력 날짜 기준으로 돌아간다.
+            _preferences.BusinessDayCutoffHour = 0;
+            await viewModel.OnSelectPeriodAsync("Today");
+            Assert.Equal(new[] { "AFTER-MIDNIGHT" }, viewModel.Orders.Select(o => o.Order.OrderNumber));
+            Assert.Equal("11월 15일 (일)", viewModel.PeriodText);
+        }
 
         private async Task<PaymentTransactionDTO> PaymentAsync()
         {

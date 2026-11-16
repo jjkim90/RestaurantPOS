@@ -1,6 +1,7 @@
 using System.Reflection;
 using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
+using RestaurantPOS.Core.Time;
 using RestaurantPOS.Data.Context;
 using RestaurantPOS.WPF.Infrastructure.Data;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
@@ -46,6 +47,29 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             SelectThemeCommand = new DelegateCommand<string>(OnSelectTheme);
             SelectPrintModeCommand = new DelegateCommand<string>(OnSelectPrintMode);
             ResetDemoDataCommand = new DelegateCommand(async () => await ResetDemoDataAsync(), () => !IsResetting);
+            CutoffOptions = Enumerable.Range(0, BusinessDay.MaxCutoffHour + 1)
+                .Select(hour => new CutoffOption(hour, $"{hour:D2}:00"))
+                .ToList();
+        }
+
+        /// <summary>영업일 마감 시각으로 고를 수 있는 값(00:00~06:00).</summary>
+        public IReadOnlyList<CutoffOption> CutoffOptions { get; }
+
+        public CutoffOption? SelectedCutoff
+        {
+            get => CutoffOptions.FirstOrDefault(o => o.Hour == _preferences.BusinessDayCutoffHour);
+            set
+            {
+                if (value == null || value.Hour == _preferences.BusinessDayCutoffHour)
+                {
+                    return;
+                }
+
+                _preferences.BusinessDayCutoffHour = value.Hour;
+                _preferences.Save();
+                RaisePropertyChanged();
+                _toastService.Show($"영업일 마감 시각을 {value.Label}으로 바꿨습니다. 오늘 매출과 결제 내역에 바로 적용됩니다.", ToastKind.Info);
+            }
         }
 
         public DelegateCommand<string> SelectThemeCommand { get; }
@@ -163,6 +187,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             RaisePropertyChanged(nameof(IsLightTheme));
             RaisePropertyChanged(nameof(IsDarkTheme));
             RaisePrintModeChanged();
+            RaisePropertyChanged(nameof(SelectedCutoff));
         }
 
         public bool IsNavigationTarget(NavigationContext navigationContext) => true;
@@ -171,4 +196,6 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
         {
         }
     }
+
+    public sealed record CutoffOption(int Hour, string Label);
 }

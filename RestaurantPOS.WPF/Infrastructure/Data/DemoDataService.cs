@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using RestaurantPOS.Data.Context;
 using RestaurantPOS.Data.Seeders;
+using RestaurantPOS.WPF.Infrastructure.Preferences;
 
 namespace RestaurantPOS.WPF.Infrastructure.Data
 {
@@ -17,19 +18,21 @@ namespace RestaurantPOS.WPF.Infrastructure.Data
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly RestaurantContext _sharedContext;
         private readonly IMemoryCache _cache;
+        private readonly IUserPreferences _preferences;
 
-        public DemoDataService(IServiceScopeFactory scopeFactory, RestaurantContext sharedContext, IMemoryCache cache)
+        public DemoDataService(IServiceScopeFactory scopeFactory, RestaurantContext sharedContext, IMemoryCache cache, IUserPreferences preferences)
         {
             _scopeFactory = scopeFactory;
             _sharedContext = sharedContext;
             _cache = cache;
+            _preferences = preferences;
         }
 
         public async Task ResetAsync()
         {
             using (var scope = _scopeFactory.CreateScope())
             {
-                await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().ResetAsync();
+                await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().ResetAsync(businessDayCutoffHour: _preferences.BusinessDayCutoffHour);
             }
 
             // 화면 서비스들이 함께 쓰는 DbContext가 지운 행을 붙잡고 있지 않게 하고, 메뉴 캐시도 비운다.

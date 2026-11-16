@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.Entities;
 using RestaurantPOS.Core.Enums;
+using RestaurantPOS.Core.Time;
 using RestaurantPOS.Data.Context;
 
 namespace RestaurantPOS.Data.Seeders
@@ -21,7 +22,7 @@ namespace RestaurantPOS.Data.Seeders
         }
 
         /// <summary>데이터가 하나도 없을 때만 채운다. <paramref name="now"/>는 테스트에서 기준 시각을 고정할 때 쓴다.</summary>
-        public async Task SeedAsync(DateTime? now = null)
+        public async Task SeedAsync(DateTime? now = null, int businessDayCutoffHour = BusinessDay.DefaultCutoffHour)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
             if (await _context.Spaces.IgnoreQueryFilters().AnyAsync())
@@ -29,12 +30,12 @@ namespace RestaurantPOS.Data.Seeders
                 return;
             }
 
-            await SeedAllAsync(now ?? DateTime.Now);
+            await SeedAllAsync(now ?? DateTime.Now, businessDayCutoffHour);
             await transaction.CommitAsync();
         }
 
         /// <summary>모든 데이터를 지우고 데모 데이터로 다시 채운다(시스템 설정의 데모 데이터 초기화).</summary>
-        public async Task ResetAsync(DateTime? now = null)
+        public async Task ResetAsync(DateTime? now = null, int businessDayCutoffHour = BusinessDay.DefaultCutoffHour)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
@@ -49,15 +50,15 @@ namespace RestaurantPOS.Data.Seeders
             await _context.Spaces.IgnoreQueryFilters().ExecuteDeleteAsync();
             _context.ChangeTracker.Clear();
 
-            await SeedAllAsync(now ?? DateTime.Now);
+            await SeedAllAsync(now ?? DateTime.Now, businessDayCutoffHour);
             await transaction.CommitAsync();
         }
 
-        private async Task SeedAllAsync(DateTime now)
+        private async Task SeedAllAsync(DateTime now, int cutoffHour)
         {
             var tables = await SeedSpacesAndTablesAsync(now);
             var menu = await SeedMenuAsync(now);
-            await SeedOperationsAsync(now, tables, menu);
+            await SeedOperationsAsync(now, cutoffHour, tables, menu);
         }
 
         private async Task<Dictionary<string, Table>> SeedSpacesAndTablesAsync(DateTime now)
@@ -192,7 +193,7 @@ namespace RestaurantPOS.Data.Seeders
         }
 
         /// <summary>진행 중인 테이블 주문과 최근 나흘의 결제 내역(취소·재결제·동기화 실패 포함).</summary>
-        private async Task SeedOperationsAsync(DateTime now, IReadOnlyDictionary<string, Table> tables, IReadOnlyDictionary<string, MenuItem> menu)
+        private async Task SeedOperationsAsync(DateTime now, int cutoffHour, IReadOnlyDictionary<string, Table> tables, IReadOnlyDictionary<string, MenuItem> menu)
         {
             var random = new Random(20261115); // 매번 같은 모양의 데이터
             var orders = new List<Order>();
@@ -227,7 +228,9 @@ namespace RestaurantPOS.Data.Seeders
             var popular = menu.Values.Where(m => m.IsAvailable).ToList();
 
             var paidOrders = new List<(Order Order, DateTime PaidAt)>();
-            foreach (var paidAt in TodayPaymentTimes(now, 14).Concat(PastPaymentTimes(now, random)))
+            var businessDate = BusinessDay.DateOf(now, cutoffHour);
+            var dayStart = BusinessDay.StartOf(businessDate, cutoffHour);
+            foreach (var paidAt in TodayPaymentTimes(now, dayStart, 14).Concat(PastPaymentTimes(businessDate, random)))
             {
                 var table = random.Next(5) == 0 ? takeOut[random.Next(takeOut.Count)] : dineIn[random.Next(dineIn.Count)];
                 var lines = Enumerable.Range(0, random.Next(2, 5))
@@ -242,7 +245,7 @@ namespace RestaurantPOS.Data.Seeders
             }
 
             // 3) 결제 내역 화면에서 보여 줄 특별한 경우: 오늘 결제 중 취소 1건, 취소 후 재결제 1건, 동기화 실패 1건.
-            var today = paidOrders.Where(p => p.PaidAt.Date == now.Date).OrderBy(p => p.PaidAt).ToList();
+            var today = paidOrders.Where(p => p.PaidAt >= dayStart).OrderBy(p => p.PaidAt).ToList();
             if (today.Count >= 5)
             {
                 var cancelled = today[1];
@@ -342,14 +345,14 @@ namespace RestaurantPOS.Data.Seeders
             });
         }
 
-        /// <summary>오늘 결제 시각. 지금으로부터 최대 6시간 전부터 15분 전 사이에 고르게, 자정을 넘지 않게 둔다.</summary>
-        private static IEnumerable<DateTime> TodayPaymentTimes(DateTime now, int count)
+        /// <summary>오늘(영업일) 결제 시각. 지금으로부터 최대 6시간 전부터 15분 전 사이에 고르게, 영업일 시작을 넘지 않게 둔다.</summary>
+        private static IEnumerable<DateTime> TodayPaymentTimes(DateTime now, DateTime dayStart, int count)
         {
-            var start = now.AddHours(-6) > now.Date.AddMinutes(5) ? now.AddHours(-6) : now.Date.AddMinutes(5);
+            var start = now.AddHours(-6) > dayStart.AddMinutes(5) ? now.AddHours(-6) : dayStart.AddMinutes(5);
             var end = now.AddMinutes(-15);
             if (end <= start)
             {
-                start = now.Date.AddMinutes(1);
+                start = dayStart.AddMinutes(1);
                 end = now.AddMinutes(-1);
             }
 
@@ -366,11 +369,11 @@ namespace RestaurantPOS.Data.Seeders
         }
 
         /// <summary>지난 사흘의 결제 시각(점심 11:30~14:00, 저녁 17:30~21:30).</summary>
-        private static IEnumerable<DateTime> PastPaymentTimes(DateTime now, Random random)
+        private static IEnumerable<DateTime> PastPaymentTimes(DateTime businessDate, Random random)
         {
             foreach (var (daysAgo, count) in new[] { (1, 10), (2, 8), (3, 6) })
             {
-                var day = now.Date.AddDays(-daysAgo);
+                var day = businessDate.AddDays(-daysAgo);
                 for (var i = 0; i < count; i++)
                 {
                     var lunch = i % 2 == 0;

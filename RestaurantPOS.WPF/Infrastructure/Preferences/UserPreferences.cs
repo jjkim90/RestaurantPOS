@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Text.Json;
 using RestaurantPOS.Core.Enums;
+using RestaurantPOS.Core.Time;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using Serilog;
 
@@ -13,6 +14,9 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
 
         /// <summary>시스템 설정에서 고른 출력 방식. 고른 적이 없으면 null(설정 파일 값을 따름).</summary>
         PrintMode? PrintMode { get; set; }
+
+        /// <summary>영업일 마감 시각(0~6시). 고른 적이 없으면 05시.</summary>
+        int BusinessDayCutoffHour { get; set; }
 
         void Save();
     }
@@ -53,6 +57,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             set => _data.PrintMode = value;
         }
 
+        public int BusinessDayCutoffHour
+        {
+            get => BusinessDay.NormalizeCutoffHour(_data.BusinessDayCutoffHour);
+            set => _data.BusinessDayCutoffHour = BusinessDay.NormalizeCutoffHour(value);
+        }
+
         public void Save()
         {
             try
@@ -87,6 +97,8 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             public AppTheme Theme { get; set; } = AppTheme.Light;
 
             public PrintMode? PrintMode { get; set; }
+
+            public int? BusinessDayCutoffHour { get; set; }
         }
     }
 }

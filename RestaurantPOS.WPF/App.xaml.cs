@@ -18,6 +18,7 @@ using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
 using RestaurantPOS.WPF.Infrastructure.Preferences;
 using RestaurantPOS.WPF.Infrastructure.Printing;
+using RestaurantPOS.WPF.Infrastructure.Time;
 using RestaurantPOS.WPF.Modules.OrderModule.Services;
 using RestaurantPOS.WPF.Infrastructure.Theming;
 using RestaurantPOS.WPF.Modules.TableModule;
@@ -136,6 +137,8 @@ namespace RestaurantPOS.WPF
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
             containerRegistry.RegisterSingleton<IUserPreferences>(() => UserPreferences.Create(configuration["Preferences:Path"]));
+            containerRegistry.RegisterInstance<TimeProvider>(TimeProvider.System);
+            containerRegistry.RegisterSingleton<IBusinessClock, BusinessClock>();
             containerRegistry.RegisterSingleton<ShellViewModel>();
             containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
             containerRegistry.RegisterSingleton<IToastService, ToastService>();
@@ -214,7 +217,7 @@ namespace RestaurantPOS.WPF
                     
                     // 시드 데이터 생성
                     var seeder = scope.Resolve<DatabaseSeeder>();
-                    await seeder.SeedAsync();
+                    await seeder.SeedAsync(businessDayCutoffHour: Container.Resolve<IUserPreferences>().BusinessDayCutoffHour);
                 }
 
                 // Warm-up: EF Core 및 메뉴 데이터 캐시 사전 로딩

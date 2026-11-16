@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Infrastructure.Time;
 using RestaurantPOS.WPF.Modules.TableModule.Services;
 using Serilog;
 using System.Collections.ObjectModel;
@@ -22,6 +23,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         private readonly ITableService _tableService;
         private readonly IPaymentHistoryService _paymentHistoryService;
         private readonly IToastService _toastService;
+        private readonly IBusinessClock _clock;
         private readonly DispatcherTimer _elapsedTimer;
         private readonly SemaphoreSlim _loadDataSemaphore = new(1, 1);
 
@@ -35,8 +37,10 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             IUnitOfWork unitOfWork,
             ITableService tableService,
             IPaymentHistoryService paymentHistoryService,
-            IToastService toastService)
+            IToastService toastService,
+            IBusinessClock clock)
         {
+            _clock = clock;
             _tableUIService = tableUIService;
             _unitOfWork = unitOfWork;
             _tableService = tableService;
@@ -151,8 +155,13 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                         .ToList();
                 }
 
-                var todayFilter = new PaymentHistoryFilterDTO();
-                todayFilter.SetDefaults();
+                // 오늘 매출은 결제 내역의 '오늘'과 같은 영업일 범위로 센다.
+                var today = _clock.Today;
+                var todayFilter = new PaymentHistoryFilterDTO
+                {
+                    StartDate = _clock.StartOf(today),
+                    EndDate = _clock.EndOf(today)
+                };
                 var todaySales = await _paymentHistoryService.GetTotalSalesAsync(todayFilter);
 
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>

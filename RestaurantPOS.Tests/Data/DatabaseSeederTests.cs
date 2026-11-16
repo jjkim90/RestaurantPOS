@@ -48,6 +48,24 @@ namespace RestaurantPOS.Tests.Data
         }
 
         [Fact]
+        public async Task 자정_직후에_만들어도_오늘_결제가_영업일_저녁에_고르게_놓인다()
+        {
+            var justAfterMidnight = new DateTime(2026, 11, 15, 0, 50, 0);
+            using (var context = _database.CreateContext())
+            {
+                await new DatabaseSeeder(context).SeedAsync(justAfterMidnight, businessDayCutoffHour: 5);
+            }
+
+            using var check = _database.CreateContext();
+            var dayStart = new DateTime(2026, 11, 14, 5, 0, 0);
+            var todayPaid = check.Orders.Where(o => o.PaymentDate >= dayStart).Select(o => o.PaymentDate!.Value).ToList();
+            Assert.Equal(14, todayPaid.Count);
+            Assert.All(todayPaid, paidAt => Assert.True(paidAt <= justAfterMidnight));
+            Assert.True(todayPaid.Max() - todayPaid.Min() > TimeSpan.FromHours(3));
+            Assert.Single(check.Orders.Where(o => o.PaymentDate >= dayStart && o.Status == "Cancelled"));
+        }
+
+        [Fact]
         public async Task 초기화하면_모든_데이터를_지우고_같은_모양으로_다시_만든다()
         {
             using (var context = _database.CreateContext())

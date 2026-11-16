@@ -73,6 +73,21 @@
                 </DockPanel>
             </Border>
 
+            <!-- Business day -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <!-- 선택지가 일곱 개라 설명 옆이 아니라 아래에 둔다(좁은 화면에서도 설명이 한두 줄로 읽힌다). -->
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="영업일 마감 시각" />
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="하루 매출을 끊는 시각입니다. 05:00이면 새벽 5시 전의 결제는 전날 영업으로 셉니다. 자정에 끊으려면 00:00을 고르세요." />
+                    <ScrollViewer Margin="0,14,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                        <ListBox HorizontalAlignment="Left" Style="{StaticResource PosChipListBox}"
+                                 ItemsSource="{Binding CutoffOptions}" SelectedItem="{Binding SelectedCutoff}" DisplayMemberPath="Label"
+                                 AutomationProperties.AutomationId="BusinessDayCutoff" AutomationProperties.Name="영업일 마감 시각" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
             <!-- Demo data -->
             <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
                 <DockPanel>

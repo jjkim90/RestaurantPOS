@@ -2,9 +2,12 @@ using System.Collections.ObjectModel;
 using Prism.Regions;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Entities;
+using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Infrastructure.Payments;
+using RestaurantPOS.WPF.Infrastructure.Preferences;
+using RestaurantPOS.WPF.Infrastructure.Theming;
 
 namespace RestaurantPOS.Tests.Infrastructure
 {
@@ -126,6 +129,37 @@ namespace RestaurantPOS.Tests.Infrastructure
         public void RequestNavigate(Uri target, Action<NavigationResult> navigationCallback, NavigationParameters navigationParameters)
         {
         }
+    }
+
+    /// <summary>파일에 쓰지 않는 환경설정. 저장 횟수만 센다.</summary>
+    public sealed class FakeUserPreferences : IUserPreferences
+    {
+        public AppTheme Theme { get; set; }
+
+        public PrintMode? PrintMode { get; set; }
+
+        public int BusinessDayCutoffHour { get; set; } = 5;
+
+        public int SaveCount { get; private set; }
+
+        public void Save() => SaveCount++;
+    }
+
+    /// <summary>
+    /// 정해 둔 현지 시각을 돌려주는 시계. 표준 시간대를 UTC로 두어 GetLocalNow()가 넣은 값 그대로 나온다.
+    /// </summary>
+    public sealed class FixedTimeProvider : TimeProvider
+    {
+        public FixedTimeProvider(DateTime localNow)
+        {
+            LocalNow = localNow;
+        }
+
+        public DateTime LocalNow { get; set; }
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow() => new(DateTime.SpecifyKind(LocalNow, DateTimeKind.Utc));
     }
 
     public sealed class FakePaymentSyncService : IPaymentSyncService

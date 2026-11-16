@@ -1,6 +1,7 @@
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Infrastructure.Time;
 using RestaurantPOS.WPF.Modules.OrderModule.ViewModels;
 using Serilog;
 using System.Collections.ObjectModel;
@@ -33,11 +34,12 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         private readonly IAppDialogService _dialogService;
         private readonly IToastService _toastService;
         private readonly IContainerProvider _containerProvider;
+        private readonly IBusinessClock _clock;
 
         private PaymentHistoryRow? _selectedRow;
         private HistoryPeriod _period = HistoryPeriod.Today;
-        private DateTime _startDate = DateTime.Today;
-        private DateTime _endDate = DateTime.Today;
+        private DateTime _startDate;
+        private DateTime _endDate;
         private string _methodFilter = "전체";
         private bool _showOnlySyncFailed;
         private int _failedSyncCount;
@@ -52,8 +54,12 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             IPaymentSyncService paymentSyncService,
             IAppDialogService dialogService,
             IToastService toastService,
-            IContainerProvider containerProvider)
+            IContainerProvider containerProvider,
+            IBusinessClock clock)
         {
+            _clock = clock;
+            _startDate = clock.Today;
+            _endDate = clock.Today;
             _paymentHistoryService = paymentHistoryService;
             _orderService = orderService;
             _printService = printService;
@@ -214,7 +220,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public DelegateCommand<PaymentTransactionDTO> RetrySyncCommand { get; }
         #endregion
 
-        private async Task OnSelectPeriodAsync(string? periodName)
+        internal async Task OnSelectPeriodAsync(string? periodName)
         {
             if (!Enum.TryParse<HistoryPeriod>(periodName, out var period))
             {
@@ -222,27 +228,39 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             }
 
             Period = period;
-            var today = DateTime.Today;
-            switch (period)
+            if (!ApplyPeriodDates())
+            {
+                return; // 직접 선택: 날짜를 고른 뒤 조회 버튼으로 검색
+            }
+
+            await LoadPaymentHistoryAsync();
+        }
+
+        /// <summary>
+        /// 오늘·어제·이번 주를 지금의 영업일 기준 날짜로 맞춘다. 날짜는 모두 영업일이며, 실제 시각 범위는
+        /// 조회할 때 마감 시각을 붙여 만든다. 직접 선택이면 날짜를 건드리지 않고 false를 돌려준다.
+        /// </summary>
+        private bool ApplyPeriodDates()
+        {
+            var today = _clock.Today;
+            switch (Period)
             {
                 case HistoryPeriod.Today:
                     StartDate = today;
                     EndDate = today;
-                    break;
+                    return true;
                 case HistoryPeriod.Yesterday:
                     StartDate = today.AddDays(-1);
                     EndDate = today.AddDays(-1);
-                    break;
+                    return true;
                 case HistoryPeriod.ThisWeek:
                     var offset = ((int)today.DayOfWeek + 6) % 7; // 월요일 시작
                     StartDate = today.AddDays(-offset);
                     EndDate = today;
-                    break;
-                case HistoryPeriod.Custom:
-                    return; // 날짜를 고른 뒤 조회 버튼으로 검색
+                    return true;
+                default:
+                    return false;
             }
-
-            await LoadPaymentHistoryAsync();
         }
 
         private async Task OnSelectMethodAsync(string? method)
@@ -253,8 +271,8 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 
         private PaymentHistoryFilterDTO BuildFilter(int offset, int take) => new()
         {
-            StartDate = StartDate.Date,
-            EndDate = EndDate.Date.AddDays(1).AddSeconds(-1),
+            StartDate = _clock.StartOf(StartDate),
+            EndDate = _clock.EndOf(EndDate),
             PaymentMethod = MethodFilter switch
             {
                 "현금" => "Cash",
@@ -465,7 +483,9 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         #region INavigationAware
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
-            // 화면에 들어올 때 현재 필터로 바로 조회 (UI 스레드에서 실행)
+            // 화면에 들어올 때 현재 필터로 바로 조회 (UI 스레드에서 실행).
+            // 영업일이 넘어갔거나 마감 시각 설정이 바뀌었을 수 있으니 오늘·어제·이번 주는 날짜부터 다시 맞춘다.
+            ApplyPeriodDates();
             _ = LoadPaymentHistoryAsync();
         }
 
