@@ -22,6 +22,34 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
+        public void 빠른_금액은_지폐_단위로_더하고_지우기를_누르면_처음부터_다시_넣는다()
+        {
+            var viewModel = new PaymentViewModel(new FakeCardPaymentUi())
+            {
+                Order = new RestaurantPOS.Core.DTOs.OrderDTO { OrderNumber = "20260101-001", TableName = "테이블1", TotalAmount = 23000m }
+            };
+
+            // 처음에는 결제 금액이 채워져 있고, 빠른 금액을 누르면 그 값부터 새로 쌓는다.
+            viewModel.AddAmountCommand.Execute("10000");
+            viewModel.AddAmountCommand.Execute("10000");
+            viewModel.AddAmountCommand.Execute("5000");
+            Assert.Equal(25000m, viewModel.ReceivedAmount);
+            Assert.Equal(2000m, viewModel.ChangeAmount);
+
+            viewModel.AddAmountCommand.Execute("1000");
+            Assert.Equal(26000m, viewModel.ReceivedAmount);
+
+            viewModel.ClearCommand.Execute();
+            Assert.Equal(0m, viewModel.ReceivedAmount);
+            Assert.True(viewModel.IsShort);
+            Assert.False(viewModel.CompleteCashCommand.CanExecute());
+
+            viewModel.AddAmountCommand.Execute("50000");
+            Assert.Equal(50000m, viewModel.ReceivedAmount);
+            Assert.Equal(27000m, viewModel.ChangeAmount);
+        }
+
+        [Fact]
         public void 받은_금액은_결제_금액으로_시작하고_키패드를_누르면_새로_입력한다()
         {
             var viewModel = Create(23000m);

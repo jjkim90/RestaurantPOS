@@ -28,9 +28,10 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="QuickAmountButton" TargetType="Button" BasedOn="{StaticResource PosButtonSecondaryTouch}">
-            <Setter Property="MinWidth" Value="96" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="FontSize" Value="15" />
         </Style>
     </UserControl.Resources>
 
@@ -107,11 +108,15 @@
                 </DockPanel>
 
                 <TextBlock Margin="0,24,0,8" Style="{StaticResource PosTextCaption}" Text="빠른 금액" />
-                <WrapPanel>
+                <!-- 지폐 단위로 더한다. 천 원권까지 있어야 받은 금액을 키패드 없이 맞출 수 있다. 한 줄에 같은 폭으로 놓는다. -->
+                <UniformGrid Rows="1" Margin="0,0,-6,0">
                     <Button Style="{StaticResource QuickAmountButton}" Content="정확히" Command="{Binding ExactCommand}" />
+                    <Button Style="{StaticResource QuickAmountButton}" Content="+1천" Command="{Binding AddAmountCommand}" CommandParameter="1000" />
+                    <Button Style="{StaticResource QuickAmountButton}" Content="+5천" Command="{Binding AddAmountCommand}" CommandParameter="5000" />
                     <Button Style="{StaticResource QuickAmountButton}" Content="+1만" Command="{Binding AddAmountCommand}" CommandParameter="10000" />
                     <Button Style="{StaticResource QuickAmountButton}" Content="+5만" Command="{Binding AddAmountCommand}" CommandParameter="50000" />
-                </WrapPanel>
+                    <Button Style="{StaticResource QuickAmountButton}" Content="지우기" Command="{Binding ClearCommand}" AutomationProperties.Name="받은 금액 지우기" />
+                </UniformGrid>
             </StackPanel>
 
             <!-- Keypad -->
