@@ -289,10 +289,12 @@ namespace RestaurantPOS.WPF.Modules.MenuModule.ViewModels
                     IsAvailable = !menuItem.IsAvailable
                 };
                 await _menuManagementService.UpdateMenuItemAsync(toggled);
-                await LoadMenuItemsAsync();
                 _toastService.Show(toggled.IsAvailable ? $"'{menuItem.ItemName}' 판매를 다시 시작했습니다." : $"'{menuItem.ItemName}'을(를) 품절로 표시했습니다.",
                     toggled.IsAvailable ? ToastKind.Success : ToastKind.Warning);
             });
+
+            // 저장에 실패해도 다시 불러와, 스위치가 저장된 상태와 다르게 남지 않게 한다.
+            await LoadMenuItemsAsync();
         }
 
         private async Task RunAsync(string failureTitle, Func<Task> action)

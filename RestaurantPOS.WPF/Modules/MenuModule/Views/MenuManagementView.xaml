@@ -11,22 +11,6 @@
              d:DataContext="{d:DesignInstance vm:MenuManagementViewModel}"
              d:DesignHeight="700" d:DesignWidth="1000">
     <UserControl.Resources>
-        <Style x:Key="SoldOutToggle" TargetType="Button" BasedOn="{StaticResource PosButtonSecondary}">
-            <Setter Property="MinWidth" Value="84" />
-            <Setter Property="MinHeight" Value="40" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Content" Value="판매 중" />
-            <Setter Property="Foreground" Value="{DynamicResource PosSuccessBrush}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsAvailable}" Value="False">
-                    <Setter Property="Content" Value="품절" />
-                    <Setter Property="Foreground" Value="{DynamicResource PosDangerBrush}" />
-                    <Setter Property="Background" Value="{DynamicResource PosDangerSoftBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource PosDangerSoftBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -131,15 +115,26 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center" Margin="0,6">
-                                        <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="{Binding ItemName}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="{Binding ItemName}" />
+                                            <Border Margin="8,0,0,0" Style="{StaticResource PosChipDanger}"
+                                                    Visibility="{Binding IsAvailable, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                                <TextBlock Text="품절" />
+                                            </Border>
+                                        </StackPanel>
                                         <TextBlock Style="{StaticResource PosTextCaption}" Text="{Binding Description}" />
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center" Style="{StaticResource PosTextAmount}"
                                                Text="{Binding Price, StringFormat={}{0:N0}원}" />
-                                    <Button Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource SoldOutToggle}"
-                                            ToolTip="눌러서 판매 중/품절 전환" AutomationProperties.Name="판매 상태 전환"
-                                            Command="{Binding DataContext.ToggleAvailabilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" />
+                                    <!--
+                                        스위치는 "지금 상태"와 "누르면 바뀐다"를 모양으로 함께 알려 준다. 예전 버튼은 현재 상태를
+                                        이름으로 쓰고 동작은 툴팁에만 있어서, 툴팁이 없는 터치 화면에서는 눌러 봐야 알 수 있었다.
+                                    -->
+                                    <ui:ToggleSwitch Grid.Column="2" Margin="0,0,10,0" MinHeight="44" MinWidth="108" VerticalAlignment="Center"
+                                                     IsChecked="{Binding IsAvailable, Mode=OneWay}" OnContent="판매 중" OffContent="품절"
+                                                     AutomationProperties.AutomationId="MenuSaleSwitch" AutomationProperties.Name="판매 상태 전환"
+                                                     Command="{Binding DataContext.ToggleAvailabilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                     CommandParameter="{Binding}" />
                                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Style="{StaticResource PosIconButton}" ToolTip="수정" AutomationProperties.Name="메뉴 수정"
                                                 Command="{Binding DataContext.EditMenuItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
