@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using RestaurantPOS.WPF.Infrastructure.Controls;
 using RestaurantPOS.WPF.ViewModels;
 using Wpf.Ui.Controls;
 
@@ -30,6 +31,7 @@ namespace RestaurantPOS.WPF
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             SourceInitialized += (_, _) => ApplyWindowIcons();
             PreviewKeyDown += OnPreviewKeyDown;
+            SizeChanged += (_, e) => Compact.SetIsCompact(this, Compact.ShouldBeCompact(e.NewSize.Width, e.NewSize.Height));
         }
 
         // Esc closes the top in-app dialog before any screen sees the key.
