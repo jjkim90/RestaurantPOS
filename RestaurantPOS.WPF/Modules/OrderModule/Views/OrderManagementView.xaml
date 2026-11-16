@@ -247,5 +247,34 @@
                 </Border>
             </Grid>
         </Border>
+
+        <!-- 불러오는 중: 화면 위쪽의 가는 진행 막대(빠르게 끝나므로 화면을 가리지 않는다). -->
+        <ProgressBar Grid.ColumnSpan="2" Height="3" VerticalAlignment="Top" IsIndeterminate="True"
+                     Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+        <!-- 불러오기 실패: 일부만 보이는 화면으로 주문을 받지 않도록 전체를 덮고 다시 시도를 안내한다. -->
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource PosBackgroundBrush}"
+                Visibility="{Binding HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}}"
+                AutomationProperties.AutomationId="OrderLoadError">
+            <StackPanel MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="72" Height="72" CornerRadius="36" HorizontalAlignment="Center" Background="{DynamicResource PosDangerSoftBrush}">
+                    <ui:SymbolIcon Symbol="ErrorCircle24" FontSize="32" Foreground="{DynamicResource PosDangerBrush}" />
+                </Border>
+                <TextBlock Margin="0,18,0,0" HorizontalAlignment="Center" Style="{StaticResource PosTextTitle}" Text="주문 정보를 불러오지 못했습니다" />
+                <TextBlock Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
+                           Style="{StaticResource PosTextMuted}" Text="{Binding LoadError}" />
+                <StackPanel Margin="0,24,0,0" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Style="{StaticResource PosButtonSecondaryTouch}" MinWidth="150" Command="{Binding BackToTableCommand}"
+                            Content="테이블로 돌아가기" />
+                    <Button Margin="10,0,0,0" Style="{StaticResource PosButtonPrimaryTouch}" MinWidth="150" Command="{Binding RetryLoadCommand}"
+                            AutomationProperties.Name="다시 시도">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="20" />
+                            <TextBlock Margin="8,0,0,0" Text="다시 시도" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

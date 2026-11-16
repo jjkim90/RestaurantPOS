@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using RestaurantPOS.Core.DTOs;
@@ -35,6 +36,33 @@ namespace RestaurantPOS.Tests.Infrastructure
         }
 
         public Task<bool> PrintReceiptForPaymentHistoryAsync(PaymentHistoryDTO paymentHistory) => Task.FromResult(true);
+    }
+
+    /// <summary>켜 두면 모든 조회를 실패시켜, 화면이 불러오기 실패를 어떻게 다루는지 확인한다.</summary>
+    public sealed class FailQueriesInterceptor : DbCommandInterceptor
+    {
+        public bool Enabled { get; set; }
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            ThrowIfEnabled();
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfEnabled();
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private void ThrowIfEnabled()
+        {
+            if (Enabled)
+            {
+                throw new InvalidOperationException("조회 실패(테스트)");
+            }
+        }
     }
 
     /// <summary>켜 두면 결제 기록을 저장하는 순간 실패시켜, 결제 처리가 부분 저장 없이 끝나는지 확인한다.</summary>

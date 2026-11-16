@@ -12,7 +12,8 @@ namespace RestaurantPOS.Tests.ViewModels
     /// <summary>주문 화면: 메뉴 담기, 주문 확정, 나가기 전 확인. 서비스는 실제 구현을 테스트 DB에 붙여 쓴다.</summary>
     public sealed class OrderManagementViewModelTests : IDisposable
     {
-        private readonly SqliteTestDatabase _database = new();
+        private readonly FailQueriesInterceptor _failQueries = new();
+        private readonly SqliteTestDatabase _database;
         private readonly RecordingPrintService _printer = new();
         private readonly FakeDialogService _dialogs = new();
         private readonly FakeToastService _toasts = new();
@@ -20,6 +21,7 @@ namespace RestaurantPOS.Tests.ViewModels
 
         public OrderManagementViewModelTests()
         {
+            _database = new SqliteTestDatabase(_failQueries);
             using var context = _database.CreateContext();
             _store = TestStore.Create(context);
         }
@@ -31,6 +33,20 @@ namespace RestaurantPOS.Tests.ViewModels
 
         private async Task<OrderManagementViewModel> OpenTableAsync(Table table)
         {
+            var viewModel = CreateViewModel();
+            await NavigateAsync(viewModel, table);
+            return viewModel;
+        }
+
+        /// <summary>같은 화면 인스턴스로 다른 테이블에 들어간다(앱에서도 주문 화면은 하나를 다시 쓴다).</summary>
+        private static async Task NavigateAsync(OrderManagementViewModel viewModel, Table table)
+        {
+            viewModel.OnNavigatedTo(NavigationTo(table));
+            await viewModel.LoadingTask!;
+        }
+
+        private OrderManagementViewModel CreateViewModel()
+        {
             var viewModel = new OrderManagementViewModel(
                 new UnitOfWork(_database.CreateContext()),
                 new RegionManager(),
@@ -40,9 +56,76 @@ namespace RestaurantPOS.Tests.ViewModels
                 null!,
                 _dialogs,
                 _toasts);
-            viewModel.OnNavigatedTo(NavigationTo(table));
-            await viewModel.LoadingTask!;
             return viewModel;
+        }
+
+        [Fact]
+        public async Task 불러오기에_실패하면_직전_테이블_주문을_남기지_않고_전송과_결제를_막는다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "김치찌개");
+            await viewModel.ConfirmOrderAsync();
+            Assert.Single(viewModel.ExistingOrderItems);
+            viewModel.OnNavigatedFrom(NavigationTo(_store.Table1));
+
+            _failQueries.Enabled = true;
+            await NavigateAsync(viewModel, _store.Table2);
+
+            Assert.True(viewModel.HasLoadError);
+            Assert.False(viewModel.IsLoading);
+            Assert.Empty(viewModel.ExistingOrderItems);
+            Assert.Empty(viewModel.NewOrderItems);
+            Assert.Equal(0m, viewModel.TotalAmount);
+            Assert.False(viewModel.CanInteract);
+            Assert.False(viewModel.ConfirmOrderCommand.CanExecute());
+            Assert.False(viewModel.PaymentCommand.CanExecute());
+            Assert.False(await viewModel.ConfirmOrderAsync());
+        }
+
+        [Fact]
+        public async Task 다시_시도해_불러오면_새_테이블의_주문으로_이어진다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "김치찌개");
+            await viewModel.ConfirmOrderAsync();
+            viewModel.OnNavigatedFrom(NavigationTo(_store.Table1));
+            _failQueries.Enabled = true;
+            await NavigateAsync(viewModel, _store.Table2);
+
+            _failQueries.Enabled = false;
+            viewModel.RetryLoadCommand.Execute();
+            await viewModel.LoadingTask!;
+
+            Assert.False(viewModel.HasLoadError);
+            Assert.Equal("테이블2", viewModel.TableDisplayName);
+            Assert.Empty(viewModel.ExistingOrderItems);
+
+            Tap(viewModel, "불고기");
+            Assert.True(await viewModel.ConfirmOrderAsync());
+
+            using var context = _database.CreateContext();
+            var orders = context.Orders.ToList();
+            Assert.Equal(2, orders.Count);
+            var table1Order = orders.Single(o => o.TableId == _store.Table1.TableId);
+            var table2Order = orders.Single(o => o.TableId == _store.Table2.TableId);
+            Assert.Equal(8000m, table1Order.TotalAmount);   // 직전 테이블 주문에 붙지 않았다
+            Assert.Equal(12000m, table2Order.TotalAmount);
+        }
+
+        [Fact]
+        public async Task 다른_테이블로_들어가면_불러오기_전에_이전_주문부터_비운다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "김치찌개");
+            await viewModel.ConfirmOrderAsync();
+
+            viewModel.OnNavigatedTo(NavigationTo(_store.Table2));
+
+            // 불러오기가 끝나기를 기다리지 않아도 이미 비어 있어야 한다.
+            Assert.Empty(viewModel.ExistingOrderItems);
+            Assert.Equal(0m, viewModel.TotalAmount);
+            await viewModel.LoadingTask!;
+            Assert.Empty(viewModel.ExistingOrderItems);
         }
 
         private static void Tap(OrderManagementViewModel viewModel, string menuName) =>

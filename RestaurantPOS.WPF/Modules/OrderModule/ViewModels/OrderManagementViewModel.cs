@@ -32,6 +32,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         private decimal _existingOrderAmount;
         private decimal _newOrderAmount;
         private bool _isBusy;
+        private bool _isLoading;
+        private string _loadError = string.Empty;
 
         public OrderManagementViewModel(
             IUnitOfWork unitOfWork,
@@ -63,6 +65,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             PaymentCommand = new DelegateCommand(async () => await PayAsync(), CanPayment);
             IncreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnIncreaseQuantity);
             DecreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnDecreaseQuantity);
+            RetryLoadCommand = new DelegateCommand(() => LoadingTask = LoadTableInfoAsync(), () => !IsLoading);
         }
 
         #region Properties
@@ -124,6 +127,41 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 }
             }
         }
+
+        /// <summary>테이블·주문·메뉴를 불러오는 중.</summary>
+        public bool IsLoading
+        {
+            get => _isLoading;
+            private set
+            {
+                if (SetProperty(ref _isLoading, value))
+                {
+                    RaiseInteractionChanged();
+                }
+            }
+        }
+
+        /// <summary>불러오기에 실패했을 때 화면에 보여 줄 안내. 비어 있으면 정상.</summary>
+        public string LoadError
+        {
+            get => _loadError;
+            private set
+            {
+                if (SetProperty(ref _loadError, value))
+                {
+                    RaisePropertyChanged(nameof(HasLoadError));
+                    RaiseInteractionChanged();
+                }
+            }
+        }
+
+        public bool HasLoadError => LoadError.Length > 0;
+
+        /// <summary>
+        /// 불러오는 중이거나 실패한 화면에서는 메뉴 담기·전송·결제를 막는다. 화면에 보이는 주문이 이 테이블의
+        /// 실제 주문이라는 보장이 없는 상태에서 주문을 바꾸지 않기 위해서다.
+        /// </summary>
+        public bool CanInteract => !IsLoading && !HasLoadError;
         #endregion
 
         #region Commands
@@ -135,6 +173,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public DelegateCommand PaymentCommand { get; }
         public ICommand IncreaseQuantityCommand { get; }
         public ICommand DecreaseQuantityCommand { get; }
+        public DelegateCommand RetryLoadCommand { get; }
         #endregion
 
         #region Command Handlers
@@ -156,6 +195,19 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 return;
             }
 
+            try
+            {
+                await SelectCategoryAsync(category);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "메뉴 로드 실패 - CategoryId: {CategoryId}", category.CategoryId);
+                _toastService.Show($"{category.CategoryName} 메뉴를 불러오지 못했습니다. 다시 눌러 보세요.", ToastKind.Error);
+            }
+        }
+
+        private async Task SelectCategoryAsync(CategoryViewModel category)
+        {
             if (SelectedCategory != null)
             {
                 SelectedCategory.IsSelected = false;
@@ -168,7 +220,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         private void OnMenuItemClick(MenuItemViewModel? menuItem)
         {
-            if (menuItem == null)
+            if (menuItem == null || !CanInteract)
             {
                 return;
             }
@@ -256,7 +308,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         /// </summary>
         internal async Task<bool> ConfirmOrderAsync()
         {
-            if (!NewOrderItems.Any() || IsBusy)
+            if (!NewOrderItems.Any() || IsBusy || !CanInteract)
             {
                 return false;
             }
@@ -342,7 +394,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         /// </summary>
         private async Task PayAsync()
         {
-            if (IsBusy)
+            if (IsBusy || !CanInteract)
             {
                 return;
             }
@@ -444,110 +496,116 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             }
         }
 
-        private bool CanConfirmOrder() => NewOrderItems.Any() && !IsBusy;
-        private bool CanPayment() => (ExistingOrderItems.Any() || NewOrderItems.Any()) && !IsBusy;
+        private bool CanConfirmOrder() => NewOrderItems.Any() && !IsBusy && CanInteract;
+        private bool CanPayment() => (ExistingOrderItems.Any() || NewOrderItems.Any()) && !IsBusy && CanInteract;
         #endregion
 
         #region Helper Methods
+        // 아래 불러오기 메서드는 실패를 삼키지 않는다. 화면 진입 때는 LoadTableInfoAsync가 모아서 오류 상태로 보여 준다.
         private async Task LoadCategoriesAsync()
         {
-            try
+            var categories = await _menuCacheService.GetCategoriesAsync();
+            await OnUiThreadAsync(async () =>
             {
-                var categories = await _menuCacheService.GetCategoriesAsync();
-                await OnUiThreadAsync(async () =>
+                Categories.Clear();
+                MenuItems.Clear();
+                SelectedCategory = null;
+                foreach (var category in categories)
                 {
-                    Categories.Clear();
-                    foreach (var category in categories)
+                    Categories.Add(new CategoryViewModel
                     {
-                        Categories.Add(new CategoryViewModel
-                        {
-                            CategoryId = category.CategoryId,
-                            CategoryName = category.CategoryName
-                        });
-                    }
+                        CategoryId = category.CategoryId,
+                        CategoryName = category.CategoryName
+                    });
+                }
 
-                    var first = Categories.FirstOrDefault();
-                    if (first != null)
-                    {
-                        await OnCategoryClickAsync(first);
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "카테고리 로드 실패");
-            }
+                var first = Categories.FirstOrDefault();
+                if (first != null)
+                {
+                    await SelectCategoryAsync(first);
+                }
+            });
         }
 
         private async Task LoadMenuItemsAsync(int categoryId)
         {
-            try
+            var menuItems = await _menuCacheService.GetMenuItemsByCategoryAsync(categoryId);
+            await OnUiThreadAsync(() =>
             {
-                var menuItems = await _menuCacheService.GetMenuItemsByCategoryAsync(categoryId);
-                await OnUiThreadAsync(() =>
+                MenuItems.Clear();
+                foreach (var item in menuItems)
                 {
-                    MenuItems.Clear();
-                    foreach (var item in menuItems)
+                    MenuItems.Add(new MenuItemViewModel
                     {
-                        MenuItems.Add(new MenuItemViewModel
-                        {
-                            MenuItemId = item.MenuItemId,
-                            ItemName = item.ItemName,
-                            Price = item.Price,
-                            Description = item.Description ?? string.Empty,
-                            IsAvailable = item.IsAvailable
-                        });
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "메뉴 로드 실패 - CategoryId: {CategoryId}", categoryId);
-            }
+                        MenuItemId = item.MenuItemId,
+                        ItemName = item.ItemName,
+                        Price = item.Price,
+                        Description = item.Description ?? string.Empty,
+                        IsAvailable = item.IsAvailable
+                    });
+                }
+            });
         }
 
         private async Task LoadExistingOrderAsync()
         {
+            OrderDTO? existingOrder;
+            await _dbSemaphore.WaitAsync();
             try
             {
-                OrderDTO? existingOrder;
-                await _dbSemaphore.WaitAsync();
-                try
-                {
-                    existingOrder = await _orderService.GetActiveOrderByTableIdAsync(_currentTableId);
-                }
-                finally
-                {
-                    _dbSemaphore.Release();
-                }
-
-                await OnUiThreadAsync(() =>
-                {
-                    ExistingOrderItems.Clear();
-                    NewOrderItems.Clear();
-                    _currentOrderId = existingOrder?.OrderId ?? 0;
-
-                    foreach (var detail in existingOrder?.OrderDetails ?? Enumerable.Empty<OrderDetailDTO>())
-                    {
-                        var orderItem = new OrderItemViewModel
-                        {
-                            MenuItemId = detail.MenuItemId,
-                            MenuItemName = detail.MenuItemName,
-                            UnitPrice = detail.UnitPrice,
-                            Quantity = detail.Quantity,
-                            IsNewItem = false
-                        };
-                        orderItem.UpdateSubTotal();
-                        ExistingOrderItems.Add(orderItem);
-                    }
-
-                    UpdateTotalAmount();
-                });
+                existingOrder = await _orderService.GetActiveOrderByTableIdAsync(_currentTableId);
             }
-            catch (Exception ex)
+            finally
             {
-                Log.Error(ex, "기존 주문 로드 실패 - TableId: {TableId}", _currentTableId);
+                _dbSemaphore.Release();
             }
+
+            await OnUiThreadAsync(() =>
+            {
+                ResetOrderState();
+                _currentOrderId = existingOrder?.OrderId ?? 0;
+
+                foreach (var detail in existingOrder?.OrderDetails ?? Enumerable.Empty<OrderDetailDTO>())
+                {
+                    var orderItem = new OrderItemViewModel
+                    {
+                        MenuItemId = detail.MenuItemId,
+                        MenuItemName = detail.MenuItemName,
+                        UnitPrice = detail.UnitPrice,
+                        Quantity = detail.Quantity,
+                        IsNewItem = false
+                    };
+                    orderItem.UpdateSubTotal();
+                    ExistingOrderItems.Add(orderItem);
+                }
+
+                UpdateTotalAmount();
+            });
+        }
+
+        /// <summary>
+        /// 화면이 들고 있는 주문 내용을 비운다. 이 화면은 테이블마다 같은 인스턴스를 다시 쓰므로, 새 테이블을
+        /// 불러오기 전에 반드시 비워야 직전 테이블의 주문(과 주문 번호)이 남지 않는다.
+        /// </summary>
+        private void ResetOrderState()
+        {
+            foreach (var item in NewOrderItems)
+            {
+                item.PropertyChanged -= OnNewItemChanged;
+            }
+
+            NewOrderItems.Clear();
+            ExistingOrderItems.Clear();
+            _currentOrderId = 0;
+            UpdateTotalAmount();
+        }
+
+        private void RaiseInteractionChanged()
+        {
+            RaisePropertyChanged(nameof(CanInteract));
+            ConfirmOrderCommand.RaiseCanExecuteChanged();
+            PaymentCommand.RaiseCanExecuteChanged();
+            RetryLoadCommand.RaiseCanExecuteChanged();
         }
 
         /// <summary>UI 스레드에서 실행한다. 이미 UI 스레드이거나 WPF 앱이 없으면(테스트) 바로 실행한다.</summary>
@@ -602,6 +660,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     ? navigationContext.Parameters.GetValue<int>("spaceId")
                     : 0;
                 TableDisplayName = string.Empty;
+
+                // 불러오기가 끝나기 전에도, 실패해도 직전 테이블의 주문이 보이지 않게 먼저 비운다.
+                ResetOrderState();
                 LoadingTask = LoadTableInfoAsync();
             }
         }
@@ -643,23 +704,48 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
-            // 다른 화면으로 이동할 때 미확정 주문 초기화
-            foreach (var item in NewOrderItems)
-            {
-                item.PropertyChanged -= OnNewItemChanged;
-            }
-            NewOrderItems.Clear();
-            UpdateTotalAmount();
+            // 다른 화면으로 이동할 때 보내지 않은 메뉴와 불러온 주문을 모두 비운다.
+            ResetOrderState();
         }
 
         private async Task LoadTableInfoAsync()
         {
+            IsLoading = true;
+            LoadError = string.Empty;
+
             // 메뉴 캐시는 별도 스코프의 DbContext를 쓰므로 병렬로 읽고,
             // 테이블·주문 조회는 같은 DbContext를 공유하므로 순서대로 실행한다.
+            Exception? failure = null;
             var categoriesTask = LoadCategoriesAsync();
-            await LoadTableNameAsync();
-            await LoadExistingOrderAsync();
-            await categoriesTask;
+            try
+            {
+                await LoadTableNameAsync();
+                await LoadExistingOrderAsync();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+
+            try
+            {
+                await categoriesTask;
+            }
+            catch (Exception ex)
+            {
+                failure ??= ex;
+            }
+
+            if (failure != null)
+            {
+                Log.Error(failure, "주문 화면 불러오기 실패 - TableId: {TableId}", _currentTableId);
+
+                // 일부만 불러온 내용으로 주문을 받지 않도록 비우고, 화면에 오류와 다시 시도를 보여 준다.
+                ResetOrderState();
+                LoadError = "잠시 후 다시 시도해 주세요. 계속 안 되면 테이블 화면으로 돌아가 다시 열어 주세요.";
+            }
+
+            IsLoading = false;
         }
 
         private async Task LoadTableNameAsync()
@@ -667,14 +753,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             await _dbSemaphore.WaitAsync();
             try
             {
-                var table = await _unitOfWork.TableRepository.GetByIdAsync(_currentTableId);
-                if (table != null)
+                var table = await _unitOfWork.TableRepository.GetByIdAsync(_currentTableId)
+                    ?? throw new InvalidOperationException($"테이블(ID {_currentTableId})을 찾을 수 없습니다.");
+                TableDisplayName = table.TableName;
+                if (_currentSpaceId == 0)
                 {
-                    TableDisplayName = table.TableName;
-                    if (_currentSpaceId == 0)
-                    {
-                        _currentSpaceId = table.SpaceId;
-                    }
+                    _currentSpaceId = table.SpaceId;
                 }
             }
             finally
