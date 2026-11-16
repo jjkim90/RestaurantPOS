@@ -35,7 +35,17 @@ namespace RestaurantPOS.Tests.Infrastructure
             return Task.CompletedTask;
         }
 
-        public Task<object?> ShowAsync(object content, bool closeOnEscape = true) => Task.FromResult<object?>(null);
+        /// <summary>ShowAsync가 차례로 돌려줄 결과. 비어 있으면 null(닫기).</summary>
+        public Queue<object?> ShowResults { get; } = new();
+
+        /// <summary>ShowAsync로 띄운 내용(뷰모델).</summary>
+        public List<object> Shown { get; } = new();
+
+        public Task<object?> ShowAsync(object content, bool closeOnEscape = true)
+        {
+            Shown.Add(content);
+            return Task.FromResult(ShowResults.Count > 0 ? ShowResults.Dequeue() : null);
+        }
 
         public bool CancelTop() => false;
     }

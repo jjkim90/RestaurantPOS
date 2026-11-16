@@ -61,6 +61,91 @@ namespace RestaurantPOS.Tests.ViewModels
             return viewModel;
         }
 
+        private async Task<OrderManagementViewModel> OpenWithSentKimchiAsync(int quantity)
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            for (var i = 0; i < quantity; i++)
+            {
+                Tap(viewModel, "김치찌개");
+            }
+
+            await viewModel.ConfirmOrderAsync();
+            _toasts.Shown.Clear();
+            return viewModel;
+        }
+
+        [Fact]
+        public async Task 보낸_메뉴를_일부만_취소하면_금액에서_빼고_취소_기록과_새_메뉴는_남긴다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(2);
+            Tap(viewModel, "콜라");   // 아직 보내지 않은 메뉴
+            var row = Assert.Single(viewModel.ExistingOrderItems);
+            Assert.NotEqual(0, row.OrderDetailId);
+            _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "고객 변심"));
+
+            await viewModel.CancelSentItemAsync(row);
+
+            var dialog = Assert.IsType<OrderCancelDialogViewModel>(Assert.Single(_dialogs.Shown));
+            Assert.Equal(2, dialog.MaxQuantity);
+            Assert.Equal(1, Assert.Single(viewModel.ExistingOrderItems).Quantity);
+            var cancelled = Assert.Single(viewModel.CancelledOrderItems);
+            Assert.Equal("김치찌개", cancelled.MenuItemName);
+            Assert.Equal("고객 변심", cancelled.CancelReason);
+            Assert.Equal(8000m, viewModel.ExistingOrderAmount);
+            Assert.Equal(10000m, viewModel.TotalAmount);              // 남은 김치찌개 + 아직 안 보낸 콜라
+            Assert.Equal("콜라", Assert.Single(viewModel.NewOrderItems).MenuItemName);
+            Assert.Single(_printer.KitchenCancels);
+            Assert.Equal("김치찌개 1개를 취소했습니다.", Assert.Single(_toasts.Shown).Message);
+        }
+
+        [Fact]
+        public async Task 취소_창을_닫으면_아무것도_바뀌지_않는다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(2);
+
+            await viewModel.CancelSentItemAsync(viewModel.ExistingOrderItems.Single());
+
+            Assert.Equal(2, Assert.Single(viewModel.ExistingOrderItems).Quantity);
+            Assert.Empty(viewModel.CancelledOrderItems);
+            Assert.Empty(_printer.KitchenCancels);
+            Assert.Empty(_toasts.Shown);
+        }
+
+        [Fact]
+        public async Task 취소한_메뉴는_다시_들어와도_취소됨으로_보이고_다시_취소할_수_없다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(1);
+            _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "주문 실수"));
+            await viewModel.CancelSentItemAsync(viewModel.ExistingOrderItems.Single());
+
+            var again = await OpenTableAsync(_store.Table1);
+
+            Assert.Empty(again.ExistingOrderItems);
+            var cancelled = Assert.Single(again.CancelledOrderItems);
+            Assert.Equal("주문 실수", cancelled.CancelReason);
+            Assert.Equal(0m, again.TotalAmount);
+            Assert.False(again.HasNoItems);
+
+            _dialogs.Shown.Clear();
+            await again.CancelSentItemAsync(cancelled);
+            Assert.Empty(_dialogs.Shown);
+        }
+
+        [Fact]
+        public async Task 취소_주문서가_안_나오면_다시_출력을_묻고_건너뛰면_경고한다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(1);
+            _dialogs.ShowResults.Enqueue(new OrderCancelChoice(1, "품절"));
+            _printer.KitchenPrintResults.Enqueue(false);
+            _dialogs.ConfirmAnswers.Enqueue(false);
+
+            await viewModel.CancelSentItemAsync(viewModel.ExistingOrderItems.Single());
+
+            Assert.Equal("주방 주문서를 출력하지 못했습니다", Assert.Single(_dialogs.Confirms));
+            Assert.Single(viewModel.CancelledOrderItems);   // 취소 자체는 저장됐다
+            Assert.Equal(ToastKind.Warning, Assert.Single(_toasts.Shown).Kind);
+        }
+
         [Fact]
         public async Task 주문_화면에서_품절로_바꾸면_저장되고_다시_판매로_돌릴_수_있다()
         {

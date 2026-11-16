@@ -15,6 +15,10 @@
         <orderViews:PaymentDialogView />
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type orderVm:OrderCancelDialogViewModel}">
+        <orderViews:OrderCancelDialog />
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type menuVm:CategoryEditDialogViewModel}">
         <menuViews:CategoryEditDialog />
     </DataTemplate>

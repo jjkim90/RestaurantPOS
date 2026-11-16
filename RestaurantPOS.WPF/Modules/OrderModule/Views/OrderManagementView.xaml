@@ -68,21 +68,58 @@
             </Button>
         </DataTemplate>
 
-        <!-- Rows already sent to the kitchen: read-only and visually quieter. -->
+        <!--
+            Rows already sent to the kitchen: visually quieter. 수량은 바꿀 수 없지만, 행을 누르면 취소 창이 뜬다.
+        -->
+        <Style x:Key="SentRowButtonStyle" TargetType="Button" BasedOn="{StaticResource PosButtonGhost}">
+            <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetSmall}" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="-10,0,-10,2" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
         <DataTemplate x:Key="ExistingItemTemplate" DataType="{x:Type vm:OrderItemViewModel}">
-            <Grid MinHeight="40" Margin="0,0,0,2">
+            <Button Style="{StaticResource SentRowButtonStyle}"
+                    Command="{Binding DataContext.CancelSentItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    AutomationProperties.AutomationId="SentOrderRow"
+                    AutomationProperties.Name="{Binding MenuItemName, StringFormat='{}{0} 취소'}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="56" />
+                        <ColumnDefinition Width="100" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="{Binding MenuItemName}" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextMutedBrush}"
+                               Text="{Binding Quantity, StringFormat='×{0}'}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextMutedBrush}"
+                               Text="{Binding SubTotalDisplay}" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <!-- 취소한 메뉴: 금액에는 들어가지 않지만 무엇을 왜 취소했는지 남긴다. -->
+        <DataTemplate x:Key="CancelledItemTemplate" DataType="{x:Type vm:OrderItemViewModel}">
+            <Grid MinHeight="40" Margin="0,0,0,2" AutomationProperties.AutomationId="CancelledOrderRow">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="56" />
                     <ColumnDefinition Width="100" />
                 </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextMuted}" Text="{Binding MenuItemName}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource PosTextMuted}" Foreground="{DynamicResource PosTextSubtleBrush}"
+                               TextDecorations="Strikethrough" Text="{Binding MenuItemName}" />
+                    <TextBlock Style="{StaticResource PosTextCaption}" Foreground="{DynamicResource PosTextSubtleBrush}" Text="{Binding CancelReason}" />
+                </StackPanel>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"
-                           Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextMutedBrush}"
+                           Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextSubtleBrush}"
                            Text="{Binding Quantity, StringFormat='×{0}'}" />
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
-                           Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextMutedBrush}"
-                           Text="{Binding SubTotalDisplay}" />
+                           Style="{StaticResource PosTextAmount}" FontWeight="Normal" Foreground="{DynamicResource PosTextSubtleBrush}"
+                           TextDecorations="Strikethrough" Text="{Binding SubTotalDisplay}" />
             </Grid>
         </DataTemplate>
 
@@ -225,7 +262,9 @@
                                     <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource PosSectionLabel}" Text="주방 전송됨" />
                                 </StackPanel>
                             </DockPanel>
-                            <ItemsControl ItemsSource="{Binding ExistingOrderItems}" ItemTemplate="{StaticResource ExistingItemTemplate}" Focusable="False" />
+                            <ItemsControl ItemsSource="{Binding ExistingOrderItems}" ItemTemplate="{StaticResource ExistingItemTemplate}" Focusable="False"
+                                          AutomationProperties.AutomationId="SentOrderList" />
+                            <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" Text="보낸 메뉴를 누르면 취소할 수 있습니다." />
                         </StackPanel>
 
                         <!-- New items -->
@@ -235,6 +274,13 @@
                             <TextBlock Style="{StaticResource PosSectionLabel}" Foreground="{DynamicResource PosPrimaryTextBrush}" Text="새 주문" />
                         </DockPanel>
                         <ItemsControl ItemsSource="{Binding NewOrderItems}" ItemTemplate="{StaticResource NewItemTemplate}" Focusable="False" />
+
+                        <!-- Cancelled after sending -->
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding HasCancelledItems, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Margin="0,0,0,6" Style="{StaticResource PosSectionLabel}" Text="취소됨" />
+                            <ItemsControl ItemsSource="{Binding CancelledOrderItems}" ItemTemplate="{StaticResource CancelledItemTemplate}" Focusable="False"
+                                          AutomationProperties.AutomationId="CancelledOrderList" />
+                        </StackPanel>
 
                         <controls:EmptyState Margin="0,48,0,0"
                                              Icon="BowlChopsticks24"

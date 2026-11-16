@@ -59,6 +59,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
             NewOrderItems.CollectionChanged += (_, _) => RaiseOrderStateChanged();
             ExistingOrderItems.CollectionChanged += (_, _) => RaiseOrderStateChanged();
+            CancelledOrderItems.CollectionChanged += (_, _) => RaiseOrderStateChanged();
 
             BackToTableCommand = new DelegateCommand(OnBackToTable);
             CategoryClickCommand = new DelegateCommand<CategoryViewModel>(async category => await OnCategoryClickAsync(category));
@@ -70,6 +71,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             DecreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnDecreaseQuantity);
             RetryLoadCommand = new DelegateCommand(() => LoadingTask = LoadTableInfoAsync(), () => !IsLoading);
             ToggleSoldOutCommand = new DelegateCommand<MenuItemViewModel>(async tile => await ToggleSoldOutAsync(tile));
+            CancelSentItemCommand = new DelegateCommand<OrderItemViewModel>(async item => await CancelSentItemAsync(item));
         }
 
         #region Properties
@@ -87,6 +89,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         /// <summary>Items added now; only these are sent to the kitchen on confirm.</summary>
         public ObservableCollection<OrderItemViewModel> NewOrderItems { get; } = new();
+
+        /// <summary>주방으로 보낸 뒤 취소한 메뉴. 금액에는 들어가지 않고 사유와 함께 기록으로 보여 준다.</summary>
+        public ObservableCollection<OrderItemViewModel> CancelledOrderItems { get; } = new();
 
         public CategoryViewModel? SelectedCategory
         {
@@ -114,7 +119,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         public bool HasExistingItems => ExistingOrderItems.Count > 0;
         public bool HasNewItems => NewOrderItems.Count > 0;
-        public bool HasNoItems => !HasExistingItems && !HasNewItems;
+        public bool HasCancelledItems => CancelledOrderItems.Count > 0;
+        public bool HasNoItems => !HasExistingItems && !HasNewItems && !HasCancelledItems;
 
         /// <summary>Total quantity waiting to be sent to the kitchen.</summary>
         public int PendingKitchenCount => NewOrderItems.Sum(i => i.Quantity);
@@ -184,6 +190,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
         /// <summary>메뉴 타일을 길게 눌러(마우스는 오른쪽 버튼) 품절과 판매 중을 바꾼다.</summary>
         public DelegateCommand<MenuItemViewModel> ToggleSoldOutCommand { get; }
+
+        /// <summary>주방으로 보낸 메뉴 행을 눌러 취소한다.</summary>
+        public DelegateCommand<OrderItemViewModel> CancelSentItemCommand { get; }
         #endregion
 
         #region Command Handlers
@@ -417,17 +426,20 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 // 새 항목만 주방으로 전송. 주방 출력은 OrderService에서 처리.
                 var sendResult = await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
 
-                foreach (var item in NewOrderItems.ToList())
+                // 보낸 메뉴는 저장된 주문으로 다시 그린다. 행마다 주문 항목 ID가 있어야 나중에 취소할 수 있다.
+                foreach (var item in NewOrderItems)
                 {
                     item.PropertyChanged -= OnNewItemChanged;
-                    item.IsNewItem = false;
-                    ExistingOrderItems.Add(item);
                 }
+
                 NewOrderItems.Clear();
-                UpdateTotalAmount();
+                ApplyOrder(sendResult.Order);
 
                 // 주문은 저장됐다. 주방 주문서가 안 나왔으면 주방은 모르는 상태이므로 반드시 알리고 다시 출력을 권한다.
-                if (sendResult.Printed || await RetryKitchenPrintAsync(sendResult))
+                if (sendResult.Printed || await RetryKitchenPrintAsync(
+                        $"메뉴 {sentCount}개는 주문에 저장됐지만 주방에는 전달되지 않았습니다.",
+                        () => _printService.PrintKitchenOrderAsync(sendResult.Order, sendResult.SentItems),
+                        sendResult.Order.OrderId))
                 {
                     var message = isFirstOrder
                         ? $"주문 {updatedOrder.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
@@ -456,17 +468,16 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         }
 
         /// <summary>
-        /// 주방 주문서 출력에 실패했을 때 같은 항목으로 다시 출력할지 묻는다. 건너뛰기를 고를 때까지,
+        /// 주방 주문서(전송·취소) 출력에 실패했을 때 같은 내용으로 다시 출력할지 묻는다. 건너뛰기를 고를 때까지,
         /// 다시 출력이 실패하면 계속 묻는다. 출력에 성공하면 true.
         /// </summary>
-        private async Task<bool> RetryKitchenPrintAsync(KitchenSendResult sendResult)
+        private async Task<bool> RetryKitchenPrintAsync(string whatWasSaved, Func<Task<bool>> reprint, int orderId)
         {
-            var count = sendResult.SentItems.Sum(i => i.Quantity);
             while (true)
             {
                 var retry = await _dialogService.ConfirmAsync(
                     "주방 주문서를 출력하지 못했습니다",
-                    $"메뉴 {count}개는 주문에 저장됐지만 주방에는 전달되지 않았습니다. 프린터를 확인한 뒤 다시 출력할까요?",
+                    $"{whatWasSaved} 프린터를 확인한 뒤 다시 출력할까요?",
                     "다시 출력",
                     "건너뛰기");
                 if (!retry)
@@ -476,15 +487,74 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
                 try
                 {
-                    if (await _printService.PrintKitchenOrderAsync(sendResult.Order, sendResult.SentItems))
+                    if (await reprint())
                     {
                         return true;
                     }
                 }
                 catch (Exception ex)
                 {
-                    Log.Error(ex, "주방 주문서 재출력 실패 - OrderId: {OrderId}", sendResult.Order.OrderId);
+                    Log.Error(ex, "주방 주문서 재출력 실패 - OrderId: {OrderId}", orderId);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 주방으로 보낸 메뉴를 취소한다. 수량과 사유를 고르면 주문 금액에서 빼고 주방에 취소 주문서를 보낸다.
+        /// 아직 보내지 않은 새 메뉴는 그대로 둔다.
+        /// </summary>
+        internal async Task CancelSentItemAsync(OrderItemViewModel? item)
+        {
+            if (item == null || item.IsNewItem || item.IsCancelled || item.OrderDetailId == 0 || IsBusy || !CanInteract)
+            {
+                return;
+            }
+
+            var dialog = OrderCancelDialogViewModel.ForItem(item.MenuItemName, item.Quantity, item.UnitPrice);
+            if (await _dialogService.ShowAsync(dialog) is not OrderCancelChoice choice)
+            {
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                KitchenSendResult result;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    result = await _orderService.CancelOrderItemAsync(item.OrderDetailId, choice.Quantity, choice.Reason);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                ApplyOrder(result.Order);
+
+                var printed = result.Printed || await RetryKitchenPrintAsync(
+                    "취소는 저장됐지만 주방에는 전달되지 않았습니다.",
+                    () => _printService.PrintKitchenCancelAsync(result.Order, result.SentItems, choice.Reason),
+                    result.Order.OrderId);
+                if (printed)
+                {
+                    _toastService.Show($"{item.MenuItemName} {choice.Quantity}개를 취소했습니다.", ToastKind.Success);
+                }
+                else
+                {
+                    _toastService.Show(
+                        $"{item.MenuItemName} {choice.Quantity}개를 취소했지만 취소 주문서는 출력하지 못했습니다. 주방에 직접 알려 주세요.",
+                        ToastKind.Warning, TimeSpan.FromSeconds(6));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "주문 메뉴 취소 실패 - OrderDetailId: {OrderDetailId}", item.OrderDetailId);
+                await _dialogService.AlertAsync("메뉴를 취소하지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+            finally
+            {
+                IsBusy = false;
             }
         }
 
@@ -560,10 +630,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     _dbSemaphore.Release();
                 }
 
-                ExistingOrderItems.Clear();
-                NewOrderItems.Clear();
-                UpdateTotalAmount();
-                _currentOrderId = 0;
+                ResetOrderState();
 
                 var paidText = outcome.Method == "Cash"
                     ? $"현금 {outcome.Amount:N0}원 결제를 마쳤습니다." + (outcome.Change > 0 ? $" 거스름돈 {outcome.Change:N0}원" : string.Empty)
@@ -665,24 +732,38 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             await OnUiThreadAsync(() =>
             {
                 ResetOrderState();
-                _currentOrderId = existingOrder?.OrderId ?? 0;
-
-                foreach (var detail in existingOrder?.OrderDetails ?? Enumerable.Empty<OrderDetailDTO>())
-                {
-                    var orderItem = new OrderItemViewModel
-                    {
-                        MenuItemId = detail.MenuItemId,
-                        MenuItemName = detail.MenuItemName,
-                        UnitPrice = detail.UnitPrice,
-                        Quantity = detail.Quantity,
-                        IsNewItem = false
-                    };
-                    orderItem.UpdateSubTotal();
-                    ExistingOrderItems.Add(orderItem);
-                }
-
-                UpdateTotalAmount();
+                ApplyOrder(existingOrder);
             });
+        }
+
+        /// <summary>
+        /// 저장된 주문으로 "주방 전송됨"과 "취소됨" 목록을 다시 그린다. 아직 보내지 않은 새 메뉴는 건드리지 않는다.
+        /// </summary>
+        private void ApplyOrder(OrderDTO? order)
+        {
+            _currentOrderId = order?.OrderId ?? 0;
+            ExistingOrderItems.Clear();
+            CancelledOrderItems.Clear();
+
+            foreach (var detail in (order?.OrderDetails ?? new List<OrderDetailDTO>()).OrderBy(d => d.OrderDetailId))
+            {
+                var isCancelled = detail.Status == nameof(Core.Enums.OrderDetailStatus.Cancelled);
+                var orderItem = new OrderItemViewModel
+                {
+                    OrderDetailId = detail.OrderDetailId,
+                    MenuItemId = detail.MenuItemId,
+                    MenuItemName = detail.MenuItemName,
+                    UnitPrice = detail.UnitPrice,
+                    Quantity = detail.Quantity,
+                    IsNewItem = false,
+                    IsCancelled = isCancelled,
+                    CancelReason = isCancelled ? detail.Note ?? string.Empty : string.Empty
+                };
+                orderItem.UpdateSubTotal();
+                (isCancelled ? CancelledOrderItems : ExistingOrderItems).Add(orderItem);
+            }
+
+            UpdateTotalAmount();
         }
 
         /// <summary>
@@ -698,6 +779,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
             NewOrderItems.Clear();
             ExistingOrderItems.Clear();
+            CancelledOrderItems.Clear();
             _currentOrderId = 0;
             UpdateTotalAmount();
         }
@@ -758,6 +840,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         {
             RaisePropertyChanged(nameof(HasExistingItems));
             RaisePropertyChanged(nameof(HasNewItems));
+            RaisePropertyChanged(nameof(HasCancelledItems));
             RaisePropertyChanged(nameof(HasNoItems));
             RaisePropertyChanged(nameof(PendingKitchenCount));
             RaisePropertyChanged(nameof(SendButtonText));
@@ -952,9 +1035,17 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         private decimal _subTotal;
         private bool _isNewItem;
 
+        /// <summary>저장된 주문 항목의 ID. 아직 보내지 않은 새 메뉴는 0이다.</summary>
+        public int OrderDetailId { get; set; }
+
         public int MenuItemId { get; set; }
         public string MenuItemName { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
+
+        /// <summary>주방으로 보낸 뒤 취소한 메뉴인지.</summary>
+        public bool IsCancelled { get; set; }
+
+        public string CancelReason { get; set; } = string.Empty;
 
         public bool IsNewItem
         {
