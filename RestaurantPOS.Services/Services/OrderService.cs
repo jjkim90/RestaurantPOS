@@ -259,7 +259,7 @@ namespace RestaurantPOS.Services
             return await GetOrderWithDetailsAsync(orderId);
         }
 
-        public async Task<OrderDTO> ConfirmPendingItemsAsync(int orderId)
+        public async Task<KitchenSendResult> ConfirmPendingItemsAsync(int orderId)
         {
             // Pending 상태의 항목들을 먼저 조회 (주방 출력용)
             var pendingDetails = await _unitOfWork.OrderDetailRepository.Query()
@@ -296,22 +296,24 @@ namespace RestaurantPOS.Services
 
             await _unitOfWork.SaveChangesAsync();
 
-            // 주방 프린터로 출력 (pending 항목들만)
+            // 주방 프린터로 출력 (pending 항목들만). 출력 실패는 주문 저장을 되돌리지 않지만,
+            // 주방에 전달되지 않은 것이므로 결과에 담아 화면이 알리고 다시 출력할 수 있게 한다.
+            var confirmedOrder = await GetOrderWithDetailsAsync(orderId);
+            var printed = true;
             if (pendingItemDTOs.Any())
             {
-                var orderDTO = await GetOrderWithDetailsAsync(orderId);
                 try
                 {
-                    await _printService.PrintKitchenOrderAsync(orderDTO, pendingItemDTOs);
+                    printed = await _printService.PrintKitchenOrderAsync(confirmedOrder, pendingItemDTOs);
                 }
                 catch (Exception ex)
                 {
-                    // 주방 프린터 출력 실패는 주문 처리를 막지 않음
-                    System.Diagnostics.Debug.WriteLine($"주방 프린터 출력 실패: {ex.Message}");
+                    Log.Error(ex, "주방 주문서 출력 실패 - OrderId: {OrderId}", orderId);
+                    printed = false;
                 }
             }
 
-            return await GetOrderWithDetailsAsync(orderId);
+            return new KitchenSendResult(confirmedOrder, pendingItemDTOs, printed);
         }
 
         public async Task<OrderDTO> GetOrderWithDetailsAsync(int orderId)

@@ -359,7 +359,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 }
 
                 // 새 항목만 주방으로 전송(확정). 주방 출력은 OrderService에서 처리.
-                await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
+                var sendResult = await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
 
                 foreach (var item in NewOrderItems.ToList())
                 {
@@ -370,10 +370,21 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 NewOrderItems.Clear();
                 UpdateTotalAmount();
 
-                var message = isFirstOrder
-                    ? $"주문 {updatedOrder.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
-                    : $"추가 메뉴 {sentCount}개를 주방으로 보냈습니다.";
-                _toastService.Show(message, ToastKind.Success);
+                // 주문은 저장됐다. 주방 주문서가 안 나왔으면 주방은 모르는 상태이므로 반드시 알리고 다시 출력을 권한다.
+                if (sendResult.Printed || await RetryKitchenPrintAsync(sendResult))
+                {
+                    var message = isFirstOrder
+                        ? $"주문 {updatedOrder.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
+                        : $"추가 메뉴 {sentCount}개를 주방으로 보냈습니다.";
+                    _toastService.Show(message, ToastKind.Success);
+                }
+                else
+                {
+                    _toastService.Show(
+                        $"메뉴 {sentCount}개는 주문에 저장했지만 주방 주문서는 출력하지 못했습니다. 주방에 직접 알려 주세요.",
+                        ToastKind.Warning, TimeSpan.FromSeconds(6));
+                }
+
                 return true;
             }
             catch (Exception ex)
@@ -385,6 +396,39 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        /// <summary>
+        /// 주방 주문서 출력에 실패했을 때 같은 항목으로 다시 출력할지 묻는다. 건너뛰기를 고를 때까지,
+        /// 다시 출력이 실패하면 계속 묻는다. 출력에 성공하면 true.
+        /// </summary>
+        private async Task<bool> RetryKitchenPrintAsync(KitchenSendResult sendResult)
+        {
+            var count = sendResult.SentItems.Sum(i => i.Quantity);
+            while (true)
+            {
+                var retry = await _dialogService.ConfirmAsync(
+                    "주방 주문서를 출력하지 못했습니다",
+                    $"메뉴 {count}개는 주문에 저장됐지만 주방에는 전달되지 않았습니다. 프린터를 확인한 뒤 다시 출력할까요?",
+                    "다시 출력",
+                    "건너뛰기");
+                if (!retry)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    if (await _printService.PrintKitchenOrderAsync(sendResult.Order, sendResult.SentItems))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "주방 주문서 재출력 실패 - OrderId: {OrderId}", sendResult.Order.OrderId);
+                }
             }
         }
 

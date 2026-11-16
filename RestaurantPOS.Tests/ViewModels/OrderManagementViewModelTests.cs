@@ -60,6 +60,44 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
+        public async Task 주방_주문서가_안_나오면_알리고_다시_출력하면_같은_메뉴로_보낸다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "김치찌개");
+            Tap(viewModel, "콜라");
+            _printer.KitchenPrintResults.Enqueue(false);   // 첫 출력 실패
+            _printer.KitchenPrintResults.Enqueue(false);   // 다시 출력도 실패
+            _dialogs.ConfirmAnswers.Enqueue(true);
+            _dialogs.ConfirmAnswers.Enqueue(true);         // 세 번째 출력은 성공
+
+            Assert.True(await viewModel.ConfirmOrderAsync());
+
+            Assert.Equal(new[] { "주방 주문서를 출력하지 못했습니다", "주방 주문서를 출력하지 못했습니다" }, _dialogs.Confirms);
+            Assert.Equal(3, _printer.KitchenTickets.Count);
+            Assert.All(_printer.KitchenTickets, ticket =>
+                Assert.Equal(new[] { "김치찌개", "콜라" }, ticket.Items.Select(i => i.MenuItemName).OrderBy(n => n)));
+            Assert.Equal(ToastKind.Success, _toasts.Shown[^1].Kind);
+            Assert.Equal(2, viewModel.ExistingOrderItems.Count);
+        }
+
+        [Fact]
+        public async Task 주방_주문서_재출력을_건너뛰면_저장은_됐지만_주방에_안_갔다고_경고한다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "김치찌개");
+            _printer.KitchenPrintResults.Enqueue(false);
+            _dialogs.ConfirmAnswers.Enqueue(false);
+
+            Assert.True(await viewModel.ConfirmOrderAsync());
+
+            Assert.Single(_printer.KitchenTickets);
+            var toast = _toasts.Shown[^1];
+            Assert.Equal(ToastKind.Warning, toast.Kind);
+            Assert.Contains("주방 주문서는 출력하지 못했습니다", toast.Message);
+            Assert.Single(viewModel.ExistingOrderItems);   // 주문 자체는 저장됐다
+        }
+
+        [Fact]
         public async Task 불러오기에_실패하면_직전_테이블_주문을_남기지_않고_전송과_결제를_막는다()
         {
             var viewModel = await OpenTableAsync(_store.Table1);

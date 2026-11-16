@@ -66,9 +66,27 @@ namespace RestaurantPOS.Tests.Services
             Assert.Equal("불고기", Assert.Single(addition.Items).MenuItemName);
             Assert.Equal(3, addition.Order.OrderDetails.Count); // 주문 전체는 3행이라 추가분임을 알 수 있다
 
-            Assert.Equal(30000m, confirmed.TotalAmount);
+            Assert.Equal(30000m, confirmed.Order.TotalAmount);
+            Assert.True(confirmed.Printed);
+            Assert.Equal("불고기", Assert.Single(confirmed.SentItems).MenuItemName);
             Assert.Empty(await service.GetPendingOrderDetailsAsync(order.OrderId));
             Assert.Equal(3, (await service.GetConfirmedOrderDetailsAsync(order.OrderId)).Count());
+        }
+
+        [Fact]
+        public async Task 주방_주문서_출력에_실패해도_주문은_저장하고_실패를_결과로_알린다()
+        {
+            var service = CreateService();
+            var order = await service.GetOrCreateActiveOrderAsync(_store.Table1.TableId);
+            await service.AddOrderItemsAsync(order.OrderId, new[] { Item(_store.Kimchi, 2) });
+            _printer.KitchenPrintResults.Enqueue(false);
+
+            var result = await service.ConfirmPendingItemsAsync(order.OrderId);
+
+            Assert.False(result.Printed);
+            Assert.Equal("김치찌개", Assert.Single(result.SentItems).MenuItemName);
+            Assert.Empty(await CreateService().GetPendingOrderDetailsAsync(order.OrderId));
+            Assert.Single(await CreateService().GetConfirmedOrderDetailsAsync(order.OrderId));
         }
 
         [Fact]

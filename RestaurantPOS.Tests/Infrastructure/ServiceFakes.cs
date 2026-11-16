@@ -17,10 +17,13 @@ namespace RestaurantPOS.Tests.Infrastructure
 
         public List<OrderDTO> Receipts { get; } = new();
 
+        /// <summary>주방 주문서 출력이 차례로 돌려줄 결과. 비어 있으면 성공.</summary>
+        public Queue<bool> KitchenPrintResults { get; } = new();
+
         public Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems)
         {
             KitchenTickets.Add((order, newItems.ToList()));
-            return Task.FromResult(true);
+            return Task.FromResult(KitchenPrintResults.Count == 0 || KitchenPrintResults.Dequeue());
         }
 
         public Task<bool> PrintReceiptAsync(OrderDTO order)
