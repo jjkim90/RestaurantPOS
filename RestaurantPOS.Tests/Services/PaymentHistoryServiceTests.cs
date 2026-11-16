@@ -47,6 +47,43 @@ namespace RestaurantPOS.Tests.Services
         }
 
         [Fact]
+        public async Task 요약은_불러오는_쪽_크기와_상관없이_조건에_맞는_전체를_센다()
+        {
+            Seed(s => Enumerable.Range(1, 250)
+                .Select(i => TestStore.PaidOrder(s.Table1, $"T-{i:D3}", Noon.AddSeconds(i), 1000m, i % 2 == 0 ? "Cash" : "Card"))
+                .Append(TestStore.PaidOrder(s.Table2, "T-900", Noon.AddHours(1), 7000m, "Cash", paymentStatus: "Cancelled"))
+                .Append(TestStore.PaidOrder(s.Table2, "Y-001", Noon.AddDays(-1), 5000m, "Cash")));
+
+            var filter = Today();
+            filter.PageSize = 50;
+            var (items, totalCount) = await CreateService().GetPaymentHistoryAsync(filter);
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(filter);
+
+            Assert.Equal(50, items.Count);
+            Assert.Equal(251, totalCount);
+            Assert.Equal(251, summary.OrderCount);
+            Assert.Equal(250000m, summary.PaidTotal);
+        }
+
+        [Fact]
+        public async Task 요약은_결제수단_필터를_목록과_똑같이_적용한다()
+        {
+            Seed(s => new[]
+            {
+                TestStore.PaidOrder(s.Table1, "T-001", Noon, 20000m, "Cash"),
+                TestStore.PaidOrder(s.Table2, "T-002", Noon.AddMinutes(10), 30000m, "Card"),
+                TestStore.PaidOrder(s.Table1, "T-003", Noon.AddMinutes(20), 9000m, "Card", paymentStatus: "Cancelled")
+            });
+
+            var filter = Today();
+            filter.PaymentMethod = "카드";
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(filter);
+
+            Assert.Equal(1, summary.OrderCount);
+            Assert.Equal(30000m, summary.PaidTotal);
+        }
+
+        [Fact]
         public async Task 결제수단_필터는_화면_값을_저장_값으로_바꾸고_완료된_결제만_본다()
         {
             Seed(s => new[]

@@ -21,13 +21,47 @@ namespace RestaurantPOS.Services.Services
 
         public async Task<(List<PaymentHistoryDTO> Items, int TotalCount)> GetPaymentHistoryAsync(PaymentHistoryFilterDTO filter)
         {
-            filter.SetDefaults();
+            var query = BuildFilteredQuery(filter);
 
-            var query = _unitOfWork.OrderRepository.Query()
+            // 총 개수
+            var totalCount = await query.CountAsync();
+
+            // 페이징. 결제 시각이 같은 주문의 순서가 쪽마다 달라지지 않게 주문 ID로 한 번 더 정렬한다.
+            var items = await query
                 .Include(o => o.OrderDetails)
                     .ThenInclude(od => od.MenuItem)
                 .Include(o => o.PaymentTransactions)
                 .Include(o => o.Table)
+                .OrderByDescending(o => o.PaymentDate)
+                .ThenByDescending(o => o.OrderId)
+                .Skip((filter.PageNumber - 1) * filter.PageSize)
+                .Take(filter.PageSize)
+                .ToListAsync();
+
+            var dtos = items.Select(MapToPaymentHistoryDTO).ToList();
+
+            return (dtos, totalCount);
+        }
+
+        public async Task<PaymentHistorySummaryDTO> GetPaymentHistorySummaryAsync(PaymentHistoryFilterDTO filter)
+        {
+            var query = BuildFilteredQuery(filter);
+
+            var orderCount = await query.CountAsync();
+            var paidTotal = await query
+                .SelectMany(o => o.PaymentTransactions)
+                .Where(pt => pt.Status == "Completed")
+                .SumAsync(pt => pt.Amount);
+
+            return new PaymentHistorySummaryDTO { OrderCount = orderCount, PaidTotal = paidTotal };
+        }
+
+        /// <summary>목록과 요약이 같은 조건을 쓰도록 필터를 한곳에서 만든다.</summary>
+        private IQueryable<Order> BuildFilteredQuery(PaymentHistoryFilterDTO filter)
+        {
+            filter.SetDefaults();
+
+            var query = _unitOfWork.OrderRepository.Query()
                 .Where(o => o.Status == "Completed" || o.Status == "Cancelled");
 
             // 날짜 필터
@@ -58,19 +92,7 @@ namespace RestaurantPOS.Services.Services
             if (filter.ShowOnlySyncErrors || filter.ShowOnlySyncFailed)
                 query = query.Where(o => o.PaymentTransactions.Any(pt => pt.SyncStatus == "Failed"));
 
-            // 총 개수
-            var totalCount = await query.CountAsync();
-
-            // 페이징
-            var items = await query
-                .OrderByDescending(o => o.PaymentDate)
-                .Skip((filter.PageNumber - 1) * filter.PageSize)
-                .Take(filter.PageSize)
-                .ToListAsync();
-
-            var dtos = items.Select(MapToPaymentHistoryDTO).ToList();
-
-            return (dtos, totalCount);
+            return query;
         }
 
         public async Task<PaymentHistoryDTO?> GetPaymentHistoryDetailAsync(int orderId)

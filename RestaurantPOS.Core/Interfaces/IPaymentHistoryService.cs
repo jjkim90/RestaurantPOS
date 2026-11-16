@@ -9,6 +9,9 @@ namespace RestaurantPOS.Core.Interfaces
         // 결제 내역 조회
         Task<(List<PaymentHistoryDTO> Items, int TotalCount)> GetPaymentHistoryAsync(PaymentHistoryFilterDTO filter);
         Task<PaymentHistoryDTO?> GetPaymentHistoryDetailAsync(int orderId);
+
+        /// <summary>목록과 같은 조건으로 전체 건수와 결제 합계를 구한다(페이징과 무관).</summary>
+        Task<PaymentHistorySummaryDTO> GetPaymentHistorySummaryAsync(PaymentHistoryFilterDTO filter);
         
         // 결제 취소 관련
         Task<PaymentTransactionDTO> MarkPaymentAsCancelPendingAsync(int paymentTransactionId);

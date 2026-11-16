@@ -39,6 +39,8 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         private bool _showOnlySyncFailed;
         private int _failedSyncCount;
         private bool _isLoading;
+        private int _resultCount;
+        private decimal _resultPaidTotal;
 
         public PaymentHistoryViewModel(
             IPaymentHistoryService paymentHistoryService,
@@ -159,8 +161,20 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             private set => SetProperty(ref _isLoading, value);
         }
 
-        public int ResultCount => Orders.Count;
-        public decimal ResultPaidTotal => Orders.Sum(o => o.Order.PaidAmount);
+        /// <summary>조회 조건에 맞는 전체 건수(불러온 행 수가 아니다).</summary>
+        public int ResultCount
+        {
+            get => _resultCount;
+            private set => SetProperty(ref _resultCount, value);
+        }
+
+        /// <summary>조회 조건에 맞는 전체 결제 합계.</summary>
+        public decimal ResultPaidTotal
+        {
+            get => _resultPaidTotal;
+            private set => SetProperty(ref _resultPaidTotal, value);
+        }
+
         public bool HasNoResults => !IsLoading && Orders.Count == 0;
         #endregion
 
@@ -212,7 +226,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             await LoadPaymentHistoryAsync();
         }
 
-        private async Task LoadPaymentHistoryAsync(int? keepOrderId = null)
+        internal async Task LoadPaymentHistoryAsync(int? keepOrderId = null)
         {
             var selectedId = keepOrderId ?? SelectedRow?.Order.OrderId;
             IsLoading = true;
@@ -233,6 +247,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 };
 
                 var (items, _) = await _paymentHistoryService.GetPaymentHistoryAsync(filter);
+                var summary = await _paymentHistoryService.GetPaymentHistorySummaryAsync(filter);
                 FailedSyncCount = await _paymentSyncService.GetFailedTransactionCountAsync();
 
                 Orders.Clear();
@@ -243,6 +258,8 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 
                 // 목록을 다시 불러와도 보던 주문은 계속 선택해 둔다(취소·재결제 후 상세 유지).
                 SelectedRow = Orders.FirstOrDefault(o => o.Order.OrderId == selectedId);
+                ResultCount = summary.OrderCount;
+                ResultPaidTotal = summary.PaidTotal;
             }
             catch (Exception ex)
             {
@@ -252,8 +269,6 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             finally
             {
                 IsLoading = false;
-                RaisePropertyChanged(nameof(ResultCount));
-                RaisePropertyChanged(nameof(ResultPaidTotal));
                 RaisePropertyChanged(nameof(HasNoResults));
             }
         }

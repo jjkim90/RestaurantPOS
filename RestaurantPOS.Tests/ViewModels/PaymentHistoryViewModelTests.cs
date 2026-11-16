@@ -44,6 +44,25 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
+        public async Task 건수와_합계는_불러온_행이_아니라_조회_조건_전체를_반영한다()
+        {
+            using (var context = _database.CreateContext())
+            {
+                var table = context.Tables.First();
+                context.Orders.AddRange(Enumerable.Range(1, 249)
+                    .Select(i => TestStore.PaidOrder(table, $"20260101-{i + 1:D3}", DateTime.Now.AddMinutes(-5).AddSeconds(-i), 1000m, "Card")));
+                context.SaveChanges();
+            }
+
+            var viewModel = CreateViewModel();
+            await viewModel.LoadPaymentHistoryAsync();
+
+            Assert.True(viewModel.Orders.Count < 250);
+            Assert.Equal(250, viewModel.ResultCount);
+            Assert.Equal(20000m + 249 * 1000m, viewModel.ResultPaidTotal);
+        }
+
+        [Fact]
         public async Task 취소_확인에서_닫기를_고르면_결제가_그대로_남는다()
         {
             _dialogs.ConfirmAnswers.Enqueue(false);
