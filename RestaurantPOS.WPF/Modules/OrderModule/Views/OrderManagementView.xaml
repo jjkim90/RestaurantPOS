@@ -11,15 +11,33 @@
              d:DataContext="{d:DesignInstance vm:OrderManagementViewModel}"
              d:DesignHeight="800" d:DesignWidth="1366">
     <UserControl.Resources>
-        <!-- Menu tile: name first, price second. Sold-out items stay visible but disabled. -->
+        <!--
+            Menu tile: name first, price second. 품절 타일은 흐리게만 하고 비활성으로 두지 않는다.
+            눌렀을 때 품절 안내가 뜨고, 길게 눌러(마우스는 오른쪽 버튼) 판매를 다시 시작할 수 있어야 하기 때문이다.
+        -->
+        <Style x:Key="MenuTileButtonStyle" TargetType="Button" BasedOn="{StaticResource PosCardButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                    <Setter Property="Opacity" Value="0.5" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="MenuTileTemplate" DataType="{x:Type vm:MenuItemViewModel}">
-            <Button Style="{StaticResource PosCardButton}"
+            <Button Style="{StaticResource MenuTileButtonStyle}"
                     Padding="18,16"
-                    IsEnabled="{Binding IsAvailable}"
+                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Command="{Binding DataContext.MenuItemClickCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     CommandParameter="{Binding}"
                     AutomationProperties.AutomationId="MenuTile"
                     AutomationProperties.Name="{Binding ItemName}">
+                <Button.ContextMenu>
+                    <!-- 컨텍스트 메뉴는 화면 트리 밖이라 화면 ViewModel을 Tag로 건네받는다. -->
+                    <ContextMenu>
+                        <MenuItem Header="{Binding SoldOutMenuText}" MinHeight="48" FontSize="16"
+                                  Command="{Binding PlacementTarget.Tag.ToggleSoldOutCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  CommandParameter="{Binding}" />
+                    </ContextMenu>
+                </Button.ContextMenu>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -162,13 +180,17 @@
             </ScrollViewer>
 
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <ItemsControl ItemsSource="{Binding MenuItems}" ItemTemplate="{StaticResource MenuTileTemplate}" Focusable="False" Margin="0,0,0,8">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <assist:AdaptiveGrid MinItemWidth="176" MaxItemWidth="240" ItemHeight="116" Spacing="14" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                <StackPanel Margin="0,0,0,8">
+                    <ItemsControl ItemsSource="{Binding MenuItems}" ItemTemplate="{StaticResource MenuTileTemplate}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <assist:AdaptiveGrid MinItemWidth="176" MaxItemWidth="240" ItemHeight="116" Spacing="14" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Margin="2,14,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="메뉴를 길게 누르면(마우스는 오른쪽 버튼) 품절과 판매 중을 바로 바꿀 수 있습니다." />
+                </StackPanel>
             </ScrollViewer>
         </Grid>
 

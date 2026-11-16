@@ -21,6 +21,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         private readonly IContainerProvider _containerProvider;
         private readonly IAppDialogService _dialogService;
         private readonly IToastService _toastService;
+        private readonly IMenuManagementService _menuManagementService;
         private readonly SemaphoreSlim _dbSemaphore = new(1, 1);
 
         private int _currentTableId;
@@ -43,8 +44,10 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             IPrintService printService,
             IContainerProvider containerProvider,
             IAppDialogService dialogService,
-            IToastService toastService)
+            IToastService toastService,
+            IMenuManagementService menuManagementService)
         {
+            _menuManagementService = menuManagementService;
             _unitOfWork = unitOfWork;
             _regionManager = regionManager;
             _menuCacheService = menuCacheService;
@@ -66,6 +69,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             IncreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnIncreaseQuantity);
             DecreaseQuantityCommand = new DelegateCommand<OrderItemViewModel>(OnDecreaseQuantity);
             RetryLoadCommand = new DelegateCommand(() => LoadingTask = LoadTableInfoAsync(), () => !IsLoading);
+            ToggleSoldOutCommand = new DelegateCommand<MenuItemViewModel>(async tile => await ToggleSoldOutAsync(tile));
         }
 
         #region Properties
@@ -177,6 +181,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public ICommand IncreaseQuantityCommand { get; }
         public ICommand DecreaseQuantityCommand { get; }
         public DelegateCommand RetryLoadCommand { get; }
+
+        /// <summary>메뉴 타일을 길게 눌러(마우스는 오른쪽 버튼) 품절과 판매 중을 바꾼다.</summary>
+        public DelegateCommand<MenuItemViewModel> ToggleSoldOutCommand { get; }
         #endregion
 
         #region Command Handlers
@@ -257,6 +264,51 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             }
 
             UpdateTotalAmount();
+        }
+
+        /// <summary>
+        /// 영업 중에 재료가 떨어지면 설정 화면까지 가지 않고 주문 화면에서 바로 품절로 바꾼다.
+        /// 이미 담아 둔 수량은 건드리지 않는다(보낼지 뺄지는 직원이 정한다).
+        /// </summary>
+        internal async Task ToggleSoldOutAsync(MenuItemViewModel? tile)
+        {
+            if (tile == null || !CanInteract)
+            {
+                return;
+            }
+
+            try
+            {
+                bool nowAvailable;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    var menuItem = await _menuManagementService.GetMenuItemByIdAsync(tile.MenuItemId)
+                        ?? throw new InvalidOperationException("메뉴를 찾을 수 없습니다. 메뉴 관리에서 삭제됐을 수 있습니다.");
+                    menuItem.IsAvailable = !tile.IsAvailable;
+                    nowAvailable = (await _menuManagementService.UpdateMenuItemAsync(menuItem)).IsAvailable; // 메뉴 캐시도 함께 비워진다
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                tile.IsAvailable = nowAvailable;
+                if (nowAvailable)
+                {
+                    _toastService.Show($"'{tile.ItemName}' 판매를 다시 시작했습니다.", ToastKind.Success);
+                }
+                else
+                {
+                    var pending = tile.PendingQuantity > 0 ? $" 담아 둔 {tile.PendingQuantity}개는 그대로 있습니다." : string.Empty;
+                    _toastService.Show($"'{tile.ItemName}'을(를) 품절로 표시했습니다.{pending}", ToastKind.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "품절 전환 실패 - MenuItemId: {MenuItemId}", tile.MenuItemId);
+                _toastService.Show($"'{tile.ItemName}'의 판매 상태를 바꾸지 못했습니다.", ToastKind.Error);
+            }
         }
 
         private void OnNewItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -854,7 +906,24 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public string ItemName { get; set; } = string.Empty;
         public decimal Price { get; set; }
         public string Description { get; set; } = string.Empty;
-        public bool IsAvailable { get; set; } = true;
+        private bool _isAvailable = true;
+
+        /// <summary>판매 중이면 true, 품절이면 false. 주문 화면에서 바로 바꿀 수 있어 화면에 알린다.</summary>
+        public bool IsAvailable
+        {
+            get => _isAvailable;
+            set
+            {
+                if (SetProperty(ref _isAvailable, value))
+                {
+                    RaisePropertyChanged(nameof(SoldOutMenuText));
+                }
+            }
+        }
+
+        /// <summary>길게 눌렀을 때 뜨는 메뉴의 글자.</summary>
+        public string SoldOutMenuText => IsAvailable ? "품절로 표시" : "판매 재개";
+
         public string PriceDisplay => $"{Price:N0}원";
 
         private int _pendingQuantity;

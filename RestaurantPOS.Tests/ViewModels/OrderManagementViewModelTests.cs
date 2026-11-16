@@ -3,6 +3,7 @@ using RestaurantPOS.Core.Entities;
 using RestaurantPOS.Core.Enums;
 using RestaurantPOS.Data.Repositories;
 using RestaurantPOS.Services;
+using RestaurantPOS.Services.Services;
 using RestaurantPOS.Tests.Infrastructure;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
 using RestaurantPOS.WPF.Modules.OrderModule.ViewModels;
@@ -55,8 +56,54 @@ namespace RestaurantPOS.Tests.ViewModels
                 _printer,
                 null!,
                 _dialogs,
-                _toasts);
+                _toasts,
+                new MenuManagementService(new UnitOfWork(_database.CreateContext()), new FakeMenuCacheService(_database), Serilog.Core.Logger.None));
             return viewModel;
+        }
+
+        [Fact]
+        public async Task 주문_화면에서_품절로_바꾸면_저장되고_다시_판매로_돌릴_수_있다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            var cola = viewModel.MenuItems.Single(m => m.ItemName == "콜라");
+            Assert.Equal("품절로 표시", cola.SoldOutMenuText);
+
+            await viewModel.ToggleSoldOutAsync(cola);
+
+            Assert.False(cola.IsAvailable);
+            Assert.Equal("판매 재개", cola.SoldOutMenuText);
+            Assert.Equal(ToastKind.Warning, _toasts.Shown[^1].Kind);
+            using (var context = _database.CreateContext())
+            {
+                Assert.False(context.MenuItems.Single(m => m.ItemName == "콜라").IsAvailable);
+            }
+
+            // 품절 타일은 눌러도 담기지 않고 안내만 뜬다.
+            Tap(viewModel, "콜라");
+            Assert.Empty(viewModel.NewOrderItems);
+
+            // 다른 테이블에서 열어도 품절로 보인다.
+            var other = await OpenTableAsync(_store.Table2);
+            Assert.False(other.MenuItems.Single(m => m.ItemName == "콜라").IsAvailable);
+
+            await viewModel.ToggleSoldOutAsync(cola);
+            Assert.True(cola.IsAvailable);
+            Assert.Equal(ToastKind.Success, _toasts.Shown[^1].Kind);
+            Tap(viewModel, "콜라");
+            Assert.Single(viewModel.NewOrderItems);
+        }
+
+        [Fact]
+        public async Task 담아_둔_메뉴를_품절로_바꿔도_담은_수량은_그대로_둔다()
+        {
+            var viewModel = await OpenTableAsync(_store.Table1);
+            Tap(viewModel, "콜라");
+            Tap(viewModel, "콜라");
+
+            await viewModel.ToggleSoldOutAsync(viewModel.MenuItems.Single(m => m.ItemName == "콜라"));
+
+            Assert.Equal(2, Assert.Single(viewModel.NewOrderItems).Quantity);
+            Assert.Contains("담아 둔 2개는 그대로 있습니다.", _toasts.Shown[^1].Message);
         }
 
         [Fact]
