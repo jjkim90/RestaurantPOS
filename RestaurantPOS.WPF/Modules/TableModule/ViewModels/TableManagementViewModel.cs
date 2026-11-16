@@ -350,7 +350,10 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         /// <summary>Total quantity of ordered items.</summary>
         public int ItemCount => _orderDetails.Sum(d => d.Quantity);
 
-        /// <summary>Short menu line for the card, e.g. "김치찌개 외 2개".</summary>
+        /// <summary>
+        /// 카드의 메뉴 한 줄. 메뉴 가짓수는 '종', 수량은 '개'로 단위를 나눠 "김치찌개 외 2종 · 5개"처럼 적는다.
+        /// 한 가지뿐이면 "김치찌개 2개". 같은 메뉴를 추가 주문해 행이 여러 개여도 한 종으로 센다.
+        /// </summary>
         public string MenuSummary
         {
             get
@@ -360,10 +363,10 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                     return string.Empty;
                 }
 
-                var first = _orderDetails[0];
-                return _orderDetails.Count == 1
-                    ? $"{first.MenuItemName} {first.Quantity}개"
-                    : $"{first.MenuItemName} 외 {_orderDetails.Count - 1}개";
+                var names = _orderDetails.Select(d => d.MenuItemName).Distinct().ToList();
+                return names.Count == 1
+                    ? $"{names[0]} {ItemCount}개"
+                    : $"{names[0]} 외 {names.Count - 1}종 · {ItemCount}개";
             }
         }
 

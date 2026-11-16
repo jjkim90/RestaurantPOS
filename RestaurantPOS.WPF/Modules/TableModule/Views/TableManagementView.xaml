@@ -188,7 +188,6 @@
                         <ui:SymbolIcon Symbol="Clock20" FontSize="16" Style="{StaticResource ElapsedIconStyle}" />
                         <TextBlock Margin="6,0,0,0" Style="{StaticResource ElapsedTextStyle}" Text="{Binding ElapsedText}"
                                    AutomationProperties.AutomationId="TableElapsed" />
-                        <TextBlock Style="{StaticResource PosTextMuted}" Text="{Binding ItemCount, StringFormat='  ·  메뉴 {0}개'}" />
                     </StackPanel>
 
                     <TextBlock Grid.Row="2" VerticalAlignment="Top"
