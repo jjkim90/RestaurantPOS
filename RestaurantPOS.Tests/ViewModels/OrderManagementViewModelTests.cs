@@ -60,8 +60,76 @@ namespace RestaurantPOS.Tests.ViewModels
                 null!,
                 _dialogs,
                 _toasts,
-                new MenuManagementService(unitOfWork, new FakeMenuCacheService(_database), Serilog.Core.Logger.None));
+                new MenuManagementService(unitOfWork, new FakeMenuCacheService(_database), Serilog.Core.Logger.None),
+                new TableService(unitOfWork));
             return viewModel;
+        }
+
+        private TablePickerItem PickerItem(Table table, TableStatus status = TableStatus.Available) =>
+            new(table.TableId, table.SpaceId, table.TableName, status);
+
+        [Fact]
+        public async Task 테이블을_옮기면_보내지_않은_메뉴를_먼저_보내고_빈_테이블_중에서_골라_옮긴다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(1);
+            Tap(viewModel, "콜라");
+            _dialogs.ConfirmAnswers.Enqueue(true);                       // 보내고 이동
+            _dialogs.ShowResults.Enqueue(PickerItem(_store.Table2));
+
+            await viewModel.MoveTableAsync();
+
+            Assert.Equal("주방으로 보내지 않은 메뉴가 있습니다", Assert.Single(_dialogs.Confirms));
+            var picker = Assert.IsType<TablePickerDialogViewModel>(Assert.Single(_dialogs.Shown));
+            Assert.Equal("테이블1 옮기기", picker.Title);
+            var offered = Assert.Single(picker.Groups).Tables;
+            Assert.Equal("테이블2", Assert.Single(offered).TableName);    // 지금 테이블은 목록에 없다
+            Assert.True(offered[0].IsSelectable);
+
+            Assert.Equal("테이블1 주문을 테이블2(으)로 옮겼습니다.", _toasts.Shown[^1].Message);
+            Assert.False(viewModel.HasSavedOrder);
+            using var context = _database.CreateContext();
+            var order = context.Orders.Single();
+            Assert.Equal(_store.Table2.TableId, order.TableId);
+            Assert.Equal(10000m, order.TotalAmount);                     // 콜라까지 보낸 뒤 옮겼다
+            Assert.Equal(TableStatus.Available, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.Equal(TableStatus.Occupied, context.Tables.Single(t => t.TableId == _store.Table2.TableId).TableStatus);
+            Assert.Single(_printer.TableChanges);
+        }
+
+        [Fact]
+        public async Task 테이블_고르기를_닫으면_옮기지_않고_주문_화면에_남는다()
+        {
+            var viewModel = await OpenWithSentKimchiAsync(1);
+
+            await viewModel.MoveTableAsync();
+
+            Assert.Single(_dialogs.Shown);
+            Assert.True(viewModel.HasSavedOrder);
+            Assert.Single(viewModel.ExistingOrderItems);
+            Assert.Empty(_printer.TableChanges);
+        }
+
+        [Fact]
+        public async Task 사용_중인_테이블은_고르기_창에서_고를_수_없게_보인다()
+        {
+            var other = await OpenTableAsync(_store.Table2);
+            Tap(other, "콜라");
+            await other.ConfirmOrderAsync();
+            var viewModel = await OpenWithSentKimchiAsync(1);
+
+            await viewModel.MoveTableAsync();
+
+            var picker = Assert.IsType<TablePickerDialogViewModel>(_dialogs.Shown[^1]);
+            var table2 = Assert.Single(Assert.Single(picker.Groups).Tables);
+            Assert.True(table2.IsOccupied);
+            Assert.False(table2.IsSelectable);
+            Assert.False(picker.HasSelectableTable);
+
+            // 고를 수 없는 항목은 눌러도 창이 닫히지 않는다.
+            var closed = false;
+            picker.CloseRequested += (_, _) => closed = true;
+            picker.SelectCommand.Execute(table2);
+            Assert.False(closed);
         }
 
         private async Task<OrderManagementViewModel> OpenWithSentKimchiAsync(int quantity)

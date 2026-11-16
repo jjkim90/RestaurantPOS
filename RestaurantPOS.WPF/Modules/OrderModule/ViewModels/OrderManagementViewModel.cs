@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
@@ -14,6 +15,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
     public class OrderManagementViewModel : BindableBase, IConfirmNavigationRequest
     {
         private const string ActionCancelOrder = "cancel-order";
+        private const string ActionMoveTable = "move-table";
 
         private readonly IUnitOfWork _unitOfWork;
         private readonly IRegionManager _regionManager;
@@ -24,6 +26,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         private readonly IAppDialogService _dialogService;
         private readonly IToastService _toastService;
         private readonly IMenuManagementService _menuManagementService;
+        private readonly ITableService _tableService;
         private readonly SemaphoreSlim _dbSemaphore = new(1, 1);
 
         private int _currentTableId;
@@ -47,9 +50,11 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             IContainerProvider containerProvider,
             IAppDialogService dialogService,
             IToastService toastService,
-            IMenuManagementService menuManagementService)
+            IMenuManagementService menuManagementService,
+            ITableService tableService)
         {
             _menuManagementService = menuManagementService;
+            _tableService = tableService;
             _unitOfWork = unitOfWork;
             _regionManager = regionManager;
             _menuCacheService = menuCacheService;
@@ -593,16 +598,125 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
             var sheet = new ActionSheetViewModel($"{TableDisplayName} 주문", new[]
             {
+                new ActionSheetItem(ActionMoveTable, "테이블 이동", "손님이 자리를 옮겼을 때 주문을 다른 테이블로 옮깁니다.",
+                    Wpf.Ui.Controls.SymbolRegular.ArrowSwap24),
                 new ActionSheetItem(ActionCancelOrder, "주문 취소", "주문한 메뉴를 모두 취소하고 테이블을 비웁니다.",
                     Wpf.Ui.Controls.SymbolRegular.DismissCircle24, isDestructive: true)
             });
 
             switch (await _dialogService.ShowAsync(sheet) as string)
             {
+                case ActionMoveTable:
+                    await MoveTableAsync();
+                    break;
                 case ActionCancelOrder:
                     await CancelWholeOrderAsync();
                     break;
             }
+        }
+
+        /// <summary>
+        /// 주문을 다른 테이블로 옮긴다. 보내지 않은 메뉴가 있으면 먼저 주방으로 보낼지 묻고(옮긴 뒤에는 화면을
+        /// 나가므로 그대로 두면 사라진다), 홀별 빈 테이블 중에서 고른다.
+        /// </summary>
+        internal async Task MoveTableAsync()
+        {
+            if (!HasSavedOrder || IsBusy || !CanInteract)
+            {
+                return;
+            }
+
+            try
+            {
+                if (NewOrderItems.Any())
+                {
+                    var sendFirst = await _dialogService.ConfirmAsync(
+                        "주방으로 보내지 않은 메뉴가 있습니다",
+                        $"담은 메뉴 {PendingKitchenCount}개를 먼저 주방으로 보내고 테이블을 옮길까요?",
+                        "보내고 이동",
+                        "취소");
+                    if (!sendFirst || !await ConfirmOrderAsync())
+                    {
+                        return;
+                    }
+                }
+
+                var picker = await CreateTablePickerAsync();
+                if (await _dialogService.ShowAsync(picker) is not TablePickerItem target)
+                {
+                    return;
+                }
+
+                IsBusy = true;
+                TableChangeResult result;
+                await _dbSemaphore.WaitAsync();
+                try
+                {
+                    result = await _orderService.MoveOrderAsync(_currentOrderId, target.TableId);
+                }
+                finally
+                {
+                    _dbSemaphore.Release();
+                }
+
+                var printed = result.Printed || await RetryKitchenPrintAsync(
+                    "테이블 이동은 저장됐지만 주방에는 전달되지 않았습니다.",
+                    () => _printService.PrintKitchenTableChangeAsync(result.Order, result.MovedItems, result.FromTableName, result.ToTableName, result.Merged),
+                    result.Order.OrderId);
+                var done = $"{result.FromTableName} 주문을 {result.ToTableName}(으)로 옮겼습니다.";
+                if (printed)
+                {
+                    _toastService.Show(done, ToastKind.Success);
+                }
+                else
+                {
+                    _toastService.Show($"{done} 주방 주문서는 출력하지 못했으니 주방에 직접 알려 주세요.", ToastKind.Warning, TimeSpan.FromSeconds(6));
+                }
+
+                // 옮긴 테이블이 있는 홀을 보여 준다.
+                _currentSpaceId = target.SpaceId;
+                ResetOrderState();
+                NavigateToTables();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "테이블 이동 실패 - OrderId: {OrderId}", _currentOrderId);
+                await _dialogService.AlertAsync("테이블을 옮기지 못했습니다", ex.Message, DialogTone.Danger);
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        /// <summary>지금 테이블을 뺀 매장 테이블을 홀별로 모아 고르기 창을 만든다(포장·배달·대기 자리는 제외).</summary>
+        private async Task<TablePickerDialogViewModel> CreateTablePickerAsync()
+        {
+            var groups = new List<TablePickerGroup>();
+            await _dbSemaphore.WaitAsync();
+            try
+            {
+                var spaces = await _unitOfWork.SpaceRepository.Query()
+                    .AsNoTracking()
+                    .Where(s => s.IsActive && !s.IsSystem)
+                    .OrderBy(s => s.SpaceId)
+                    .ToListAsync();
+                foreach (var space in spaces)
+                {
+                    var tables = await _tableService.GetTablesBySpaceAsync(space.SpaceId);
+                    groups.Add(new TablePickerGroup(space.SpaceName, tables
+                        .Where(t => t.TableId != _currentTableId)
+                        .OrderBy(t => t.TableNumber)
+                        .Select(t => new TablePickerItem(t.TableId, t.SpaceId, t.TableName, t.TableStatus))
+                        .ToList()));
+                }
+            }
+            finally
+            {
+                _dbSemaphore.Release();
+            }
+
+            return new TablePickerDialogViewModel($"{TableDisplayName} 옮기기", "옮길 빈 테이블을 고르세요.", groups);
         }
 
         /// <summary>결제 전 주문을 통째로 취소한다. 사유를 고르면 주문을 닫고 테이블을 비운 뒤 테이블 화면으로 돌아간다.</summary>

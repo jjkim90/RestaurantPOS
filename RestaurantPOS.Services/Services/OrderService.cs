@@ -384,6 +384,62 @@ namespace RestaurantPOS.Services
             return new KitchenSendResult(orderDto, cancelledItems, printed);
         }
 
+        public async Task<TableChangeResult> MoveOrderAsync(int orderId, int targetTableId)
+        {
+            var moved = await RunAtomicAsync(async () =>
+            {
+                var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId)
+                    ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
+                EnsureOpen(order);
+                if (order.TableId == targetTableId)
+                {
+                    throw new InvalidOperationException("지금 앉아 있는 테이블입니다. 다른 테이블을 골라 주세요.");
+                }
+
+                var source = await _unitOfWork.TableRepository.GetByIdAsync(order.TableId)
+                    ?? throw new InvalidOperationException("원래 테이블을 찾을 수 없습니다.");
+                var target = await _unitOfWork.TableRepository.GetByIdAsync(targetTableId)
+                    ?? throw new InvalidOperationException("옮길 테이블을 찾을 수 없습니다.");
+
+                // 저장 직전의 상태로 다시 확인한다. 테이블을 고르는 사이에 다른 주문이 들어왔을 수 있다.
+                if (target.TableStatus == TableStatus.Occupied)
+                {
+                    throw new InvalidOperationException($"{target.TableName}은(는) 이미 사용 중입니다. 다른 테이블을 골라 주세요.");
+                }
+
+                if (target.TableStatus != TableStatus.Available)
+                {
+                    throw new InvalidOperationException($"{target.TableName}은(는) 지금 쓸 수 없는 상태입니다.");
+                }
+
+                var now = DateTime.Now;
+                order.TableId = target.TableId;
+                order.UpdatedAt = now;
+                _unitOfWork.OrderRepository.Update(order);
+
+                target.TableStatus = TableStatus.Occupied;
+                target.LastOrderTime = source.LastOrderTime;
+                target.UpdatedAt = now;
+                _unitOfWork.TableRepository.Update(target);
+
+                source.TableStatus = TableStatus.Available;
+                source.UpdatedAt = now;
+                _unitOfWork.TableRepository.Update(source);
+
+                await _unitOfWork.SaveChangesAsync();
+                return (From: source.TableName, To: target.TableName);
+            });
+
+            Log.Information("테이블 이동 - OrderId: {OrderId}, {From} → {To}", orderId, moved.From, moved.To);
+
+            var orderDto = await GetOrderWithDetailsAsync(orderId);
+            var movedItems = orderDto.OrderDetails.Where(d => d.Status != nameof(OrderDetailStatus.Cancelled)).ToList();
+            var printed = await TryPrintAsync(
+                () => _printService.PrintKitchenTableChangeAsync(orderDto, movedItems, moved.From, moved.To, merged: false),
+                "주방 테이블 이동 주문서", orderId);
+            return new TableChangeResult(orderDto, movedItems, moved.From, moved.To, Merged: false, printed);
+        }
+
         public async Task<KitchenSendResult> CancelOrderAsync(int orderId, string reason)
         {
             if (string.IsNullOrWhiteSpace(reason))

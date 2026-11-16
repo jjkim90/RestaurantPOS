@@ -31,6 +31,12 @@ namespace RestaurantPOS.Core.Interfaces
         /// 저장한다. 주방으로 이미 보낸 메뉴가 있으면 취소 주문서를 보낸다(결과의 SentItems).
         /// </summary>
         Task<KitchenSendResult> CancelOrderAsync(int orderId, string reason);
+
+        /// <summary>
+        /// 진행 중인 주문을 다른 테이블로 옮긴다. 주문의 테이블과 두 테이블의 상태를 한 번에 저장하고 주방에
+        /// 알린다. 대상이 사용 중이면 거부한다(고르는 사이에 다른 손님이 앉았을 수 있다).
+        /// </summary>
+        Task<TableChangeResult> MoveOrderAsync(int orderId, int targetTableId);
         Task<OrderDTO> GetOrderWithDetailsAsync(int orderId);  // 상세 정보 포함한 주문 조회
         Task<IEnumerable<OrderDetailDTO>> GetPendingOrderDetailsAsync(int orderId);  // 대기 중인 주문 항목 조회
         Task<IEnumerable<OrderDetailDTO>> GetConfirmedOrderDetailsAsync(int orderId);  // 확정된 주문 항목 조회

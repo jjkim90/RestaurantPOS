@@ -103,6 +103,13 @@ namespace RestaurantPOS.Services
                 () => CreateKitchenCancelDocument(order, items, reason));
         }
 
+        public Task<bool> PrintKitchenTableChangeAsync(OrderDTO order, IEnumerable<OrderDetailDTO> movedItems, string fromTableName, string toTableName, bool merged)
+        {
+            var items = movedItems.ToList();
+            return OutputAsync($"주방이동 - {order.OrderNumber}", merged ? "주방 주문서 (합석)" : "주방 주문서 (테이블 이동)",
+                () => CreateKitchenTableChangeDocument(order, items, fromTableName, toTableName, merged));
+        }
+
         /// <summary>영수증에 찍을 메뉴. 취소한 메뉴는 손님이 내는 금액이 아니므로 뺀다.</summary>
         public static IReadOnlyList<OrderDetailDTO> ReceiptLines(OrderDTO order) =>
             (order.OrderDetails ?? new List<OrderDetailDTO>())
@@ -448,6 +455,25 @@ namespace RestaurantPOS.Services
             AddKitchenOrderInfo(document, order);
             AddKitchenOrderItems(document, cancelledItems);
             document.Blocks.Add(new Paragraph(new Run($"사유: {reason}")) { FontSize = 13, Margin = new Thickness(0, 6, 0, 0) });
+            AddKitchenFooter(document);
+
+            return document;
+        }
+
+        private FlowDocument CreateKitchenTableChangeDocument(OrderDTO order, IEnumerable<OrderDetailDTO> movedItems, string fromTableName, string toTableName, bool merged)
+        {
+            var document = NewKitchenDocument();
+
+            AddKitchenHeader(document, merged ? "[ 합석 ]" : "[ 테이블 이동 ]", "아래 메뉴는 새 테이블로 내 주세요");
+            AddKitchenOrderInfo(document, order);
+            document.Blocks.Add(new Paragraph(new Run($"{fromTableName} → {toTableName}"))
+            {
+                FontSize = 20,
+                FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 6, 0, 6)
+            });
+            AddKitchenOrderItems(document, movedItems);
             AddKitchenFooter(document);
 
             return document;

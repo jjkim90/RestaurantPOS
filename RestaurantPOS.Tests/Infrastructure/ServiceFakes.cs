@@ -35,6 +35,15 @@ namespace RestaurantPOS.Tests.Infrastructure
             return Task.FromResult(KitchenPrintResults.Count == 0 || KitchenPrintResults.Dequeue());
         }
 
+        /// <summary>주방으로 간 테이블 이동·합석 주문서.</summary>
+        public List<(OrderDTO Order, List<OrderDetailDTO> Items, string From, string To, bool Merged)> TableChanges { get; } = new();
+
+        public Task<bool> PrintKitchenTableChangeAsync(OrderDTO order, IEnumerable<OrderDetailDTO> movedItems, string fromTableName, string toTableName, bool merged)
+        {
+            TableChanges.Add((order, movedItems.ToList(), fromTableName, toTableName, merged));
+            return Task.FromResult(KitchenPrintResults.Count == 0 || KitchenPrintResults.Dequeue());
+        }
+
         public Task<bool> PrintReceiptAsync(OrderDTO order)
         {
             Receipts.Add(order);
