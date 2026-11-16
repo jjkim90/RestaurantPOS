@@ -9,10 +9,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Printing
     public sealed class PrintPreviewHost : IPrintPreview
     {
         private readonly IAppDialogService _dialogs;
+        private readonly IToastService _toasts;
 
-        public PrintPreviewHost(IAppDialogService dialogs)
+        public PrintPreviewHost(IAppDialogService dialogs, IToastService toasts)
         {
             _dialogs = dialogs;
+            _toasts = toasts;
         }
 
         public void Show(string title, FlowDocument document)
@@ -21,6 +23,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Printing
             document.Background = Brushes.White;
             document.Foreground = Brushes.Black;
             _ = _dialogs.ShowAsync(new PrintPreviewViewModel(title, document));
+        }
+
+        public void Offer(string title, FlowDocument document)
+        {
+            // 주방 주문서는 주문할 때마다 생기므로 창으로 띄우지 않는다. 보고 싶을 때만 "보기"를 누른다.
+            _toasts.Show($"{title} 미리보기", ToastKind.Info, "보기", () => Show(title, document));
         }
     }
 }

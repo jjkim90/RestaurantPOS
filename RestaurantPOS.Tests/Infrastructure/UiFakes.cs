@@ -57,7 +57,16 @@ namespace RestaurantPOS.Tests.Infrastructure
 
         public List<(string Message, ToastKind Kind)> Shown { get; } = new();
 
+        /// <summary>동작 버튼이 달린 알림(문구, 버튼 글자, 눌렀을 때 실행할 일).</summary>
+        public List<(string Message, string ActionText, Action Action)> Actions { get; } = new();
+
         public void Show(string message, ToastKind kind = ToastKind.Success, TimeSpan? duration = null) => Shown.Add((message, kind));
+
+        public void Show(string message, ToastKind kind, string actionText, Action action, TimeSpan? duration = null)
+        {
+            Shown.Add((message, kind));
+            Actions.Add((message, actionText, action));
+        }
     }
 
     /// <summary>테스트 DB에서 바로 읽는 메뉴 캐시.</summary>

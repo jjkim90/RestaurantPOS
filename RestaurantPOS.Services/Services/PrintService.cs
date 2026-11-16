@@ -93,21 +93,21 @@ namespace RestaurantPOS.Services
             // 이미 주방에 보낸 메뉴가 있으면 이번 주문서는 추가분이다. 주문서에는 이번에 보내는 메뉴만 찍는다.
             var isAddition = IsAdditionalOrder(order, items.Count);
             return OutputAsync($"주방주문서 - {order.OrderNumber}", isAddition ? "주방 주문서 (추가)" : "주방 주문서",
-                () => CreateKitchenOrderDocument(order, items, isAddition));
+                () => CreateKitchenOrderDocument(order, items, isAddition), quietPreview: true);
         }
 
         public Task<bool> PrintKitchenCancelAsync(OrderDTO order, IEnumerable<OrderDetailDTO> cancelledItems, string reason)
         {
             var items = cancelledItems.ToList();
             return OutputAsync($"주방취소 - {order.OrderNumber}", "주방 주문서 (취소)",
-                () => CreateKitchenCancelDocument(order, items, reason));
+                () => CreateKitchenCancelDocument(order, items, reason), quietPreview: true);
         }
 
         public Task<bool> PrintKitchenTableChangeAsync(OrderDTO order, IEnumerable<OrderDetailDTO> movedItems, string fromTableName, string toTableName, bool merged)
         {
             var items = movedItems.ToList();
             return OutputAsync($"주방이동 - {order.OrderNumber}", merged ? "주방 주문서 (합석)" : "주방 주문서 (테이블 이동)",
-                () => CreateKitchenTableChangeDocument(order, items, fromTableName, toTableName, merged));
+                () => CreateKitchenTableChangeDocument(order, items, fromTableName, toTableName, merged), quietPreview: true);
         }
 
         /// <summary>영수증에 찍을 메뉴. 취소한 메뉴는 손님이 내는 금액이 아니므로 뺀다.</summary>
@@ -124,8 +124,9 @@ namespace RestaurantPOS.Services
         /// <summary>
         /// 문서를 만들어 출력 방식대로 내보낸다. FlowDocument와 PrintDialog는 UI 스레드에서만 다룰 수 있다.
         /// 미리보기는 창을 띄우고 바로 돌아오므로 주문·결제 처리를 막지 않는다.
+        /// quietPreview면 미리보기 창을 바로 띄우지 않고 "보기" 알림으로 건넨다(주방 주문서).
         /// </summary>
-        private Task<bool> OutputAsync(string jobName, string previewTitle, Func<FlowDocument> createDocument)
+        private Task<bool> OutputAsync(string jobName, string previewTitle, Func<FlowDocument> createDocument, bool quietPreview = false)
         {
             var mode = Mode;
             if (mode == PrintMode.Off || (mode == PrintMode.Preview && _preview == null))
@@ -136,18 +137,33 @@ namespace RestaurantPOS.Services
 
             try
             {
-                Application.Current.Dispatcher.Invoke(() =>
+                void Output()
                 {
                     var document = createDocument();
-                    if (mode == PrintMode.Preview)
-                    {
-                        _preview!.Show(previewTitle, document);
-                    }
-                    else
+                    if (mode != PrintMode.Preview)
                     {
                         PrintToDefaultPrinter(document, jobName);
                     }
-                });
+                    else if (quietPreview)
+                    {
+                        _preview!.Offer(previewTitle, document);
+                    }
+                    else
+                    {
+                        _preview!.Show(previewTitle, document);
+                    }
+                }
+
+                // 이미 UI 스레드이거나 WPF 앱이 없으면(테스트) 바로 실행한다.
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.CheckAccess())
+                {
+                    Output();
+                }
+                else
+                {
+                    dispatcher.Invoke(Output);
+                }
 
                 Log.Information("출력({Mode}) - {Job}", mode, jobName);
                 return Task.FromResult(true);

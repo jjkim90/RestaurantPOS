@@ -3,9 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:dialogs="clr-namespace:RestaurantPOS.WPF.Infrastructure.Dialogs"
-             Focusable="False"
-             IsHitTestVisible="False">
-    <!-- Toasts stack at the bottom center and never block input. -->
+             Focusable="False">
+    <!--
+        Toasts stack at the bottom center. 동작 버튼이 없는 알림은 눌림을 받지 않아 아래 화면을 막지 않고,
+        버튼이 있는 알림만 눌림을 받는다.
+    -->
     <ItemsControl ItemsSource="{Binding Toasts}"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Bottom"
@@ -21,6 +23,7 @@
                         Background="{DynamicResource PosTextBrush}"
                         Effect="{StaticResource PosShadowRaised}"
                         Opacity="0"
+                        IsHitTestVisible="{Binding HasAction}"
                         AutomationProperties.AutomationId="Toast">
                     <Border.RenderTransform>
                         <TranslateTransform Y="12" />
@@ -55,6 +58,29 @@
                                    FontWeight="Medium"
                                    Foreground="{DynamicResource PosSurfaceBrush}"
                                    Text="{Binding Message}" />
+                        <Button Margin="14,-4,-8,-4" MinHeight="40" Cursor="Hand" Focusable="False"
+                                FontFamily="{DynamicResource PosFontFamily}" FontSize="{StaticResource PosFontSizeBody}" FontWeight="SemiBold"
+                                Foreground="{DynamicResource PosSurfaceBrush}"
+                                Content="{Binding ActionText}" Command="{Binding ActionCommand}"
+                                Visibility="{Binding HasAction, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="ToastAction">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Rectangle x:Name="Fill" RadiusX="8" RadiusY="8" Fill="{DynamicResource PosSurfaceBrush}" Opacity="0.16" />
+                                        <ContentPresenter Margin="14,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Fill" Property="Opacity" Value="0.28" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Fill" Property="Opacity" Value="0.36" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                     </StackPanel>
                 </Border>
                 <DataTemplate.Triggers>
