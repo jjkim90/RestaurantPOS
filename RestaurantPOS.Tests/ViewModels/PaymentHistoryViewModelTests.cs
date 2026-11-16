@@ -62,6 +62,38 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal(20000m + 249 * 1000m, viewModel.ResultPaidTotal);
         }
 
+        private static PaymentHistoryDTO HistoryOf(DateTime orderedAt, DateTime? paidAt) => new()
+        {
+            OrderNumber = "20260101-001",
+            OrderDate = orderedAt,
+            PaidAt = paidAt
+        };
+
+        [Fact]
+        public void 목록_행은_결제_시각을_보여_준다()
+        {
+            var row = new PaymentHistoryRow(HistoryOf(new DateTime(2026, 11, 15, 12, 10, 0), new DateTime(2026, 11, 15, 12, 55, 0)), showDate: false);
+
+            Assert.Equal("12:55", row.TimeText);
+            Assert.Equal("주문 2026-11-15 12:10 · 결제 2026-11-15 12:55", row.DetailTimeText);
+        }
+
+        [Fact]
+        public void 전날_주문을_오늘_결제했으면_하루_조회에서도_날짜를_붙인다()
+        {
+            var row = new PaymentHistoryRow(HistoryOf(new DateTime(2026, 11, 14, 23, 50, 0), new DateTime(2026, 11, 15, 0, 10, 0)), showDate: false);
+
+            Assert.Equal("11/15 00:10", row.TimeText);
+        }
+
+        [Fact]
+        public void 여러_날을_조회하면_모든_행에_날짜를_붙인다()
+        {
+            var row = new PaymentHistoryRow(HistoryOf(new DateTime(2026, 11, 15, 12, 10, 0), new DateTime(2026, 11, 15, 12, 55, 0)), showDate: true);
+
+            Assert.Equal("11/15 12:55", row.TimeText);
+        }
+
         private void SeedExtraOrders(int count)
         {
             using var context = _database.CreateContext();

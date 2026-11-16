@@ -44,6 +44,26 @@ namespace RestaurantPOS.Tests.Services
 
             Assert.Equal(2, totalCount);
             Assert.Equal(new[] { "T-002", "T-001" }, items.Select(i => i.OrderNumber));
+            Assert.Equal(new DateTime?[] { Noon.AddHours(1), Noon }, items.Select(i => i.PaidAt));
+        }
+
+        [Fact]
+        public async Task 전날_주문이라도_오늘_결제했으면_오늘_목록에_결제_시각_순서로_나온다()
+        {
+            var justAfterMidnight = DateTime.Today.AddMinutes(10);
+            Seed(s => new[]
+            {
+                // PaidOrder는 결제 30분 전에 주문한 것으로 만든다 → 전날 23:40 주문, 오늘 00:10 결제
+                TestStore.PaidOrder(s.Table1, "Y-031", justAfterMidnight, 20000m, "Cash"),
+                TestStore.PaidOrder(s.Table2, "T-001", Noon, 30000m, "Card")
+            });
+
+            var (items, _) = await CreateService().GetPaymentHistoryAsync(Today());
+
+            Assert.Equal(new[] { "T-001", "Y-031" }, items.Select(i => i.OrderNumber));
+            var crossing = items[1];
+            Assert.Equal(DateTime.Today.AddDays(-1), crossing.OrderDate.Date);
+            Assert.Equal(justAfterMidnight, crossing.PaidAt);
         }
 
         [Fact]

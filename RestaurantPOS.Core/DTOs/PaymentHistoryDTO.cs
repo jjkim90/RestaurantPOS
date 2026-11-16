@@ -11,6 +11,9 @@ namespace RestaurantPOS.Core.DTOs
         public int TableId { get; set; }
         public string? TableName { get; set; }
         public DateTime OrderDate { get; set; }
+
+        /// <summary>결제 시각. 결제 내역의 기간 필터·정렬·표시가 모두 이 값을 기준으로 한다.</summary>
+        public DateTime? PaidAt { get; set; }
         public decimal TotalAmount { get; set; }
         public string OrderStatus { get; set; } = string.Empty;
         

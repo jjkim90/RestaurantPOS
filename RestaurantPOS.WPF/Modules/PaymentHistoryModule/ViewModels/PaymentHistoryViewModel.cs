@@ -491,12 +491,25 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public PaymentHistoryRow(PaymentHistoryDTO order, bool showDate)
         {
             Order = order;
-            TimeText = order.OrderDate.ToString(showDate ? "M/d HH:mm" : "HH:mm");
+
+            // 목록은 결제 시각으로 거르고 정렬하므로 표시도 결제 시각이다. 주문한 날과 결제한 날이 다르면
+            // 하루만 조회해도 날짜를 붙여, 전날 주문이 오늘 시각처럼 읽히지 않게 한다.
+            var paidAt = order.PaidAt ?? order.OrderDate;
+            var crossesDay = paidAt.Date != order.OrderDate.Date;
+            // 한국어 로캘은 날짜 구분자를 '-'로 바꾸므로 형식을 고정한다.
+            TimeText = paidAt.ToString(showDate || crossesDay ? "M/d HH:mm" : "HH:mm", CultureInfo.InvariantCulture);
+            DetailTimeText = order.PaidAt is { } paid
+                ? $"주문 {order.OrderDate:yyyy-MM-dd HH:mm} · 결제 {paid:yyyy-MM-dd HH:mm}"
+                : $"주문 {order.OrderDate:yyyy-MM-dd HH:mm}";
         }
 
         public PaymentHistoryDTO Order { get; }
 
+        /// <summary>목록 행의 결제 시각.</summary>
         public string TimeText { get; }
+
+        /// <summary>상세 머리줄의 주문 시각과 결제 시각.</summary>
+        public string DetailTimeText { get; }
 
         public PaymentRowState State
         {

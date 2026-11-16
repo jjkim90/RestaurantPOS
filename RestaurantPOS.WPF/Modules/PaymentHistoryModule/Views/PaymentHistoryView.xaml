@@ -207,10 +207,9 @@
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}">
-                                        <Run Text="주문 " />
                                         <Run Text="{Binding SelectedOrder.OrderNumber, Mode=OneWay}" />
                                         <Run Text=" · " />
-                                        <Run Text="{Binding SelectedOrder.OrderDate, Mode=OneWay, StringFormat='yyyy-MM-dd HH:mm'}" />
+                                        <Run Text="{Binding SelectedRow.DetailTimeText, Mode=OneWay}" />
                                     </TextBlock>
                                 </StackPanel>
                             </DockPanel>

@@ -255,6 +255,7 @@ namespace RestaurantPOS.Services.Services
                 TableId = order.TableId,
                 TableName = order.Table?.TableName,
                 OrderDate = order.OrderDate,
+                PaidAt = order.PaymentDate,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.Status,
                 OrderDetails = order.OrderDetails.Select(x => x.ToDto()).ToList(),
