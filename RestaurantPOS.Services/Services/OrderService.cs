@@ -272,8 +272,8 @@ namespace RestaurantPOS.Services
         }
 
         /// <summary>
-        /// 여러 저장을 한 트랜잭션으로 묶는다. 실패하면 되돌리고, 컨텍스트에 남은 수정 중 엔티티도 비워서
-        /// 실패한 변경이 다음 저장에 섞여 들어가지 않게 한다(화면들이 같은 컨텍스트를 함께 쓴다).
+        /// 여러 저장을 한 트랜잭션으로 묶는다. 실패하면 되돌린다(되돌릴 때 컨텍스트에 남은 수정 중 엔티티도
+        /// UnitOfWork가 비우므로, 실패한 변경이 다음 저장에 섞여 들어가지 않는다).
         /// </summary>
         private async Task<T> RunAtomicAsync<T>(Func<Task<T>> work)
         {
@@ -287,7 +287,6 @@ namespace RestaurantPOS.Services
             catch
             {
                 await _unitOfWork.RollbackTransactionAsync();
-                _unitOfWork.ClearChangeTracker();
                 throw;
             }
         }

@@ -280,6 +280,24 @@ namespace RestaurantPOS.Tests.Services
         }
 
         [Fact]
+        public async Task 결제_저장이_실패한_뒤_같은_컨텍스트로_다른_저장을_해도_실패한_결제가_섞이지_않는다()
+        {
+            var orderId = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+            var service = CreateService();   // 앱처럼 한 컨텍스트로 이어서 쓴다
+            _failPayments.Enabled = true;
+            await Assert.ThrowsAnyAsync<Exception>(() => service.ProcessPaymentAsync(orderId, "Card"));
+            _failPayments.Enabled = false;
+
+            await service.AddOrderItemsAsync(orderId, new[] { Item(_store.Cola, 1) });
+            await service.ConfirmPendingItemsAsync(orderId);
+
+            using var context = _database.CreateContext();
+            Assert.Empty(context.PaymentTransactions);
+            Assert.Equal("Pending", context.Orders.Single(o => o.OrderId == orderId).Status);
+            Assert.Equal(TableStatus.Occupied, context.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+        }
+
+        [Fact]
         public async Task 취소한_결제를_재결제하면_새_결제가_취소_건을_참조하고_주문이_다시_완료된다()
         {
             var orderId = await CreateConfirmedOrderAsync(_store.Table2, Item(_store.Bulgogi, 2));

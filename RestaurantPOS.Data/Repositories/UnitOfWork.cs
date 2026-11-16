@@ -69,6 +69,10 @@ namespace RestaurantPOS.Data.Repositories
                 await _transaction.DisposeAsync();
                 _transaction = null;
             }
+
+            // DB만 되돌리면 컨텍스트에는 수정 중인 엔티티가 그대로 남아, 같은 컨텍스트의 다음 저장 때
+            // 실패한 변경(예: 실패한 결제 기록)이 함께 저장된다. 화면들이 컨텍스트를 함께 쓰므로 여기서 비운다.
+            _context.ChangeTracker.Clear();
         }
 
         public void ClearChangeTracker()
