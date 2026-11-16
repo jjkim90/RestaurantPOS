@@ -135,7 +135,7 @@ namespace RestaurantPOS.WPF
 
             // 테마 서비스와 셸 상태 등록
             containerRegistry.RegisterSingleton<IThemeService, ThemeService>();
-            containerRegistry.RegisterSingleton<IUserPreferences, UserPreferences>();
+            containerRegistry.RegisterSingleton<IUserPreferences>(() => UserPreferences.Create(configuration["Preferences:Path"]));
             containerRegistry.RegisterSingleton<ShellViewModel>();
             containerRegistry.RegisterSingleton<IAppDialogService, AppDialogService>();
             containerRegistry.RegisterSingleton<IToastService, ToastService>();

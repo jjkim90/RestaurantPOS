@@ -126,6 +126,7 @@ View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLit
 | `Payments:Mode` | `Auto` | `Auto`는 토스 키가 있으면 실제 결제, 없으면 데모 결제. `Demo`, `Toss`로 고정 가능 |
 | `TossPayments:ClientKey`, `SecretKey` | 비어 있음 | 토스페이먼츠 테스트 키 |
 | `Printing:Mode` | `Preview` | `Preview`(화면), `Printer`(기본 프린터), `Off`. 시스템 설정에서 고른 값이 우선 |
+| `Preferences:Path` | 비어 있음 | 시스템 설정에서 고른 값을 저장할 파일. 비우면 `%LocalAppData%\RestaurantPOS\preferences.json` |
 
 ## 테스트
 

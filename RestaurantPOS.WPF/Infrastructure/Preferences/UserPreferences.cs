@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using RestaurantPOS.Core.Enums;
 using RestaurantPOS.WPF.Infrastructure.Theming;
@@ -34,6 +34,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             _path = path;
             Load();
         }
+
+        /// <summary>설정 파일의 Preferences:Path가 있으면 그 파일을, 비어 있으면 기본 위치를 쓴다.</summary>
+        public static UserPreferences Create(string? configuredPath) =>
+            string.IsNullOrWhiteSpace(configuredPath)
+                ? new UserPreferences()
+                : new UserPreferences(Environment.ExpandEnvironmentVariables(configuredPath.Trim()));
 
         public AppTheme Theme
         {
