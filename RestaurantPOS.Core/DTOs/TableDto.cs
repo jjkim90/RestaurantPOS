@@ -20,6 +20,9 @@ namespace RestaurantPOS.Core.DTOs
         public decimal CurrentOrderAmount { get; set; }
         public int? CurrentOrderId { get; set; }
         public DateTime? OccupiedSince { get; set; }
+
+        /// <summary>마지막으로 주방에 주문을 보낸 시각(추가 주문 포함).</summary>
+        public DateTime? LastOrderAt { get; set; }
         
         // 주문 상세 정보 (메뉴 미리보기용)
         public List<OrderDetailDto> CurrentOrderDetails { get; set; } = new List<OrderDetailDto>();

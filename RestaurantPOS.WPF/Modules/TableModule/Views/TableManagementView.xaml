@@ -13,7 +13,7 @@
              d:DataContext="{d:DesignInstance vm:TableManagementViewModel}"
              d:DesignHeight="768" d:DesignWidth="1366">
     <UserControl.Resources>
-        <!-- Elapsed time color: muted, amber after 30 min, red after 60 min. -->
+        <!-- Elapsed time color: muted, amber/red after the minutes chosen in system settings (default 30/60). -->
         <Style x:Key="ElapsedTextStyle" TargetType="TextBlock" BasedOn="{StaticResource PosTextBodyStrong}">
             <Setter Property="Foreground" Value="{DynamicResource PosTextMutedBrush}" />
             <Style.Triggers>
@@ -188,6 +188,8 @@
                         <ui:SymbolIcon Symbol="Clock20" FontSize="16" Style="{StaticResource ElapsedIconStyle}" />
                         <TextBlock Margin="6,0,0,0" Style="{StaticResource ElapsedTextStyle}" Text="{Binding ElapsedText}"
                                    AutomationProperties.AutomationId="TableElapsed" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource PosTextCaption}" Text="{Binding LastOrderText}"
+                                   AutomationProperties.AutomationId="TableLastOrder" />
                     </StackPanel>
 
                     <TextBlock Grid.Row="2" VerticalAlignment="Top"

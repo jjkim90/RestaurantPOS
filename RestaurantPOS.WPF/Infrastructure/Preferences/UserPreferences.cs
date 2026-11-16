@@ -18,6 +18,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
         /// <summary>영업일 마감 시각(0~6시). 고른 적이 없으면 05시.</summary>
         int BusinessDayCutoffHour { get; set; }
 
+        /// <summary>
+        /// 테이블 카드의 경과 시간이 주황으로 바뀌는 분. 그 두 배가 되면 빨강이다. 0이면 색 알림을 끈다.
+        /// 고른 적이 없으면 30분(주황 30분·빨강 60분).
+        /// </summary>
+        int ElapsedWarningMinutes { get; set; }
+
         void Save();
     }
 
@@ -63,6 +69,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             set => _data.BusinessDayCutoffHour = BusinessDay.NormalizeCutoffHour(value);
         }
 
+        public int ElapsedWarningMinutes
+        {
+            get => _data.ElapsedWarningMinutes is >= 0 and <= 240 ? _data.ElapsedWarningMinutes.Value : 30;
+            set => _data.ElapsedWarningMinutes = Math.Clamp(value, 0, 240);
+        }
+
         public void Save()
         {
             try
@@ -99,6 +111,8 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             public PrintMode? PrintMode { get; set; }
 
             public int? BusinessDayCutoffHour { get; set; }
+
+            public int? ElapsedWarningMinutes { get; set; }
         }
     }
 }

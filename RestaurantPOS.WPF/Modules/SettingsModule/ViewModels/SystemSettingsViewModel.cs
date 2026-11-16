@@ -50,6 +50,31 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             CutoffOptions = Enumerable.Range(0, BusinessDay.MaxCutoffHour + 1)
                 .Select(hour => new CutoffOption(hour, $"{hour:D2}:00"))
                 .ToList();
+            ElapsedAlertOptions = new[] { 0, 20, 30, 45, 60 }
+                .Select(minutes => new ElapsedAlertOption(minutes, minutes == 0 ? "끄기" : $"{minutes}분 · {minutes * 2}분"))
+                .ToList();
+        }
+
+        /// <summary>테이블 카드의 경과 시간 색 기준(주황 · 빨강). 식사 시간이 긴 매장은 늘리거나 끈다.</summary>
+        public IReadOnlyList<ElapsedAlertOption> ElapsedAlertOptions { get; }
+
+        public ElapsedAlertOption? SelectedElapsedAlert
+        {
+            get => ElapsedAlertOptions.FirstOrDefault(o => o.WarningMinutes == _preferences.ElapsedWarningMinutes);
+            set
+            {
+                if (value == null || value.WarningMinutes == _preferences.ElapsedWarningMinutes)
+                {
+                    return;
+                }
+
+                _preferences.ElapsedWarningMinutes = value.WarningMinutes;
+                _preferences.Save();
+                RaisePropertyChanged();
+                _toastService.Show(value.WarningMinutes == 0
+                    ? "경과 시간 색 알림을 껐습니다."
+                    : $"경과 시간이 {value.WarningMinutes}분이면 주황, {value.WarningMinutes * 2}분이면 빨강으로 표시합니다.", ToastKind.Info);
+            }
         }
 
         /// <summary>영업일 마감 시각으로 고를 수 있는 값(00:00~06:00).</summary>
@@ -188,6 +213,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             RaisePropertyChanged(nameof(IsDarkTheme));
             RaisePrintModeChanged();
             RaisePropertyChanged(nameof(SelectedCutoff));
+            RaisePropertyChanged(nameof(SelectedElapsedAlert));
         }
 
         public bool IsNavigationTarget(NavigationContext navigationContext) => true;
@@ -198,4 +224,6 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
     }
 
     public sealed record CutoffOption(int Hour, string Label);
+
+    public sealed record ElapsedAlertOption(int WarningMinutes, string Label);
 }

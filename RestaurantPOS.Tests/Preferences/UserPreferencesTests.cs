@@ -32,5 +32,22 @@ namespace RestaurantPOS.Tests.Preferences
             Assert.Equal(AppTheme.Dark, reloaded.Theme);
             Assert.Equal(PrintMode.Off, reloaded.PrintMode);
         }
+
+        [Fact]
+        public void 고른_적_없는_값은_기본값이고_바꾼_값은_다시_읽어도_유지된다()
+        {
+            var path = Path.Combine(_directory, "preferences.json");
+            var preferences = UserPreferences.Create(path);
+            Assert.Equal(5, preferences.BusinessDayCutoffHour);
+            Assert.Equal(30, preferences.ElapsedWarningMinutes);
+
+            preferences.BusinessDayCutoffHour = 0;
+            preferences.ElapsedWarningMinutes = 0;   // 0은 "끄기"라는 뜻이라 기본값으로 되돌아가면 안 된다
+            preferences.Save();
+
+            var reloaded = UserPreferences.Create(path);
+            Assert.Equal(0, reloaded.BusinessDayCutoffHour);
+            Assert.Equal(0, reloaded.ElapsedWarningMinutes);
+        }
     }
 }

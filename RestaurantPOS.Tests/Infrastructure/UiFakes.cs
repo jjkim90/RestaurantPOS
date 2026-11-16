@@ -150,6 +150,8 @@ namespace RestaurantPOS.Tests.Infrastructure
 
         public int BusinessDayCutoffHour { get; set; } = 5;
 
+        public int ElapsedWarningMinutes { get; set; } = 30;
+
         public int SaveCount { get; private set; }
 
         public void Save() => SaveCount++;

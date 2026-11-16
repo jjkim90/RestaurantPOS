@@ -20,6 +20,7 @@ namespace RestaurantPOS.Services.Mappings
         [MapperIgnoreTarget(nameof(TableDto.CurrentOrderAmount))]
         [MapperIgnoreTarget(nameof(TableDto.CurrentOrderId))]
         [MapperIgnoreTarget(nameof(TableDto.OccupiedSince))]
+        [MapperIgnoreTarget(nameof(TableDto.LastOrderAt))]
         [MapperIgnoreTarget(nameof(TableDto.CurrentOrderDetails))]
         public static partial TableDto ToDto(this Table source);
 

@@ -50,6 +50,22 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal(1, _preferences.SaveCount);
         }
 
+        [Fact]
+        public void 경과_시간_알림_기준을_바꾸면_저장하고_끄기도_고를_수_있다()
+        {
+            var viewModel = CreateViewModel();
+            Assert.Equal(new[] { "끄기", "20분 · 40분", "30분 · 60분", "45분 · 90분", "60분 · 120분" }, viewModel.ElapsedAlertOptions.Select(o => o.Label));
+            Assert.Equal(30, viewModel.SelectedElapsedAlert?.WarningMinutes);
+
+            viewModel.SelectedElapsedAlert = viewModel.ElapsedAlertOptions.Single(o => o.WarningMinutes == 45);
+            Assert.Equal(45, _preferences.ElapsedWarningMinutes);
+            Assert.Equal(1, _preferences.SaveCount);
+
+            viewModel.SelectedElapsedAlert = viewModel.ElapsedAlertOptions.Single(o => o.WarningMinutes == 0);
+            Assert.Equal(0, _preferences.ElapsedWarningMinutes);
+            Assert.Equal("경과 시간 색 알림을 껐습니다.", _toasts.Shown[^1].Message);
+        }
+
         private sealed class StubThemeService : IThemeService
         {
             public AppTheme Current { get; private set; }

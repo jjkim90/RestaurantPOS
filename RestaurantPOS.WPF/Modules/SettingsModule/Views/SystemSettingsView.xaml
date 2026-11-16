@@ -88,6 +88,20 @@
                 </StackPanel>
             </Border>
 
+            <!-- Elapsed time alert -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="테이블 경과 시간 알림" />
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="테이블 카드의 경과 시간이 주황, 빨강으로 바뀌는 기준입니다. 식사 시간이 긴 매장은 늘리거나 끄세요." />
+                    <ScrollViewer Margin="0,14,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                        <ListBox HorizontalAlignment="Left" Style="{StaticResource PosChipListBox}"
+                                 ItemsSource="{Binding ElapsedAlertOptions}" SelectedItem="{Binding SelectedElapsedAlert}" DisplayMemberPath="Label"
+                                 AutomationProperties.AutomationId="ElapsedAlert" AutomationProperties.Name="테이블 경과 시간 알림" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
             <!-- Demo data -->
             <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
                 <DockPanel>

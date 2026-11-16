@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantPOS.Core.DTOs;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Dialogs;
+using RestaurantPOS.WPF.Infrastructure.Preferences;
 using RestaurantPOS.WPF.Infrastructure.Time;
 using RestaurantPOS.WPF.Modules.TableModule.Services;
 using Serilog;
@@ -24,6 +25,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         private readonly IPaymentHistoryService _paymentHistoryService;
         private readonly IToastService _toastService;
         private readonly IBusinessClock _clock;
+        private readonly IUserPreferences _preferences;
         private readonly DispatcherTimer _elapsedTimer;
         private readonly SemaphoreSlim _loadDataSemaphore = new(1, 1);
 
@@ -38,9 +40,11 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             ITableService tableService,
             IPaymentHistoryService paymentHistoryService,
             IToastService toastService,
-            IBusinessClock clock)
+            IBusinessClock clock,
+            IUserPreferences preferences)
         {
             _clock = clock;
+            _preferences = preferences;
             _tableUIService = tableUIService;
             _unitOfWork = unitOfWork;
             _tableService = tableService;
@@ -157,7 +161,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                 {
                     var tableDtos = await _tableService.GetTablesBySpaceAsync(space.SpaceId);
                     spaceTables[space.SpaceId] = tableDtos
-                        .Select(dto => new TableViewModel(dto))
+                        .Select(dto => new TableViewModel(dto, () => _clock.Now, _preferences.ElapsedWarningMinutes))
                         .OrderBy(t => t.TableNumber)
                         .ToList();
                 }
@@ -327,13 +331,16 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
 
     public class TableViewModel : BindableBase
     {
-        public const int WarningMinutes = 30;
-        public const int CriticalMinutes = 60;
+        /// <summary>경과 시간이 주황으로 바뀌는 기본 분. 빨강은 그 두 배다.</summary>
+        public const int DefaultWarningMinutes = 30;
 
         private readonly Core.Entities.Table _table;
         private readonly decimal _currentAmount;
         private readonly DateTime? _occupiedSince;
+        private readonly DateTime? _lastOrderAt;
         private readonly List<OrderDetailDto> _orderDetails = new();
+        private readonly Func<DateTime> _now = () => DateTime.Now;
+        private readonly int _warningMinutes = DefaultWarningMinutes;
 
         public TableViewModel(Core.Entities.Table table)
         {
@@ -355,7 +362,18 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             };
             _currentAmount = tableDto.CurrentOrderAmount;
             _occupiedSince = tableDto.OccupiedSince;
+            _lastOrderAt = tableDto.LastOrderAt;
             _orderDetails = tableDto.CurrentOrderDetails ?? new List<OrderDetailDto>();
+        }
+
+        /// <summary>
+        /// 테이블 화면용. 현재 시각과 경과 시간 알림 기준(주황이 되는 분, 0이면 끔)을 받아 카드 색과 글자를 정한다.
+        /// </summary>
+        public TableViewModel(TableDto tableDto, Func<DateTime> now, int warningMinutes)
+            : this(tableDto)
+        {
+            _now = now;
+            _warningMinutes = Math.Max(0, warningMinutes);
         }
 
         public int TableId => _table.TableId;
@@ -405,17 +423,32 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         }
 
         public int ElapsedMinutes => IsOccupied && _occupiedSince.HasValue
-            ? Math.Max(0, (int)(DateTime.Now - _occupiedSince.Value).TotalMinutes)
+            ? Math.Max(0, (int)(_now() - _occupiedSince.Value).TotalMinutes)
             : 0;
 
-        public string ElapsedText
+        public string ElapsedText => FormatMinutes(ElapsedMinutes);
+
+        /// <summary>
+        /// 추가 주문이 있었으면 "추가 12분 전"(마지막으로 주방에 보낸 뒤 지난 시간). 오래 앉아 있는 것과 주문이 끊긴 것을 구분해 준다.
+        /// 첫 주문 뒤로 추가 주문이 없으면 비운다(첫 주문을 보낸 시각과 2분 안쪽이면 같은 주문으로 본다).
+        /// </summary>
+        public string LastOrderText
         {
             get
             {
-                var minutes = ElapsedMinutes;
-                return minutes < 60 ? $"{minutes}분" : $"{minutes / 60}시간 {minutes % 60}분";
+                if (!IsOccupied || !_occupiedSince.HasValue || !_lastOrderAt.HasValue
+                    || (_lastOrderAt.Value - _occupiedSince.Value).TotalMinutes < 2)
+                {
+                    return string.Empty;
+                }
+
+                var minutes = Math.Max(0, (int)(_now() - _lastOrderAt.Value).TotalMinutes);
+                return $" · 추가 {FormatMinutes(minutes)} 전";
             }
         }
+
+        private static string FormatMinutes(int minutes) =>
+            minutes < 60 ? $"{minutes}분" : $"{minutes / 60}시간 {minutes % 60}분";
 
         public ElapsedLevel ElapsedLevel
         {
@@ -426,9 +459,15 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                     return ElapsedLevel.None;
                 }
 
+                // 알림을 껐으면(0) 색을 바꾸지 않는다. 빨강은 주황 기준의 두 배다.
+                if (_warningMinutes <= 0)
+                {
+                    return ElapsedLevel.Normal;
+                }
+
                 var minutes = ElapsedMinutes;
-                return minutes >= CriticalMinutes ? ElapsedLevel.Critical
-                    : minutes >= WarningMinutes ? ElapsedLevel.Warning
+                return minutes >= _warningMinutes * 2 ? ElapsedLevel.Critical
+                    : minutes >= _warningMinutes ? ElapsedLevel.Warning
                     : ElapsedLevel.Normal;
             }
         }
@@ -438,6 +477,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
             RaisePropertyChanged(nameof(ElapsedMinutes));
             RaisePropertyChanged(nameof(ElapsedText));
             RaisePropertyChanged(nameof(ElapsedLevel));
+            RaisePropertyChanged(nameof(LastOrderText));
         }
     }
 }

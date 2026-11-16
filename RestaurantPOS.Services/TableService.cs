@@ -213,6 +213,13 @@ namespace RestaurantPOS.Services
                         tableDto.CurrentOrderId = activeOrder.OrderId;
                         tableDto.CurrentOrderAmount = activeOrder.TotalAmount;
                         tableDto.OccupiedSince = activeOrder.OrderDate;
+
+                        // 마지막 주문 시각은 메뉴를 주방으로 보낸 시각 중 가장 늦은 값이다. 추가 주문을 보낼 때마다
+                        // 테이블 행을 고쳐 쓰지 않아도 되고, 취소한 메뉴는 세지 않는다.
+                        var lastSent = activeOrder.OrderDetails
+                            .Where(od => od.Status != OrderDetailStatus.Cancelled && od.ConfirmedAt != null)
+                            .Max(od => od.ConfirmedAt);
+                        tableDto.LastOrderAt = lastSent ?? activeOrder.OrderDate;
                         
                         // 주문 상세 정보 추가 (메뉴 미리보기용)
                         // 취소한 메뉴는 카드 요약(메뉴 수, 대표 메뉴)에서 뺀다. 금액은 주문 합계가 이미 취소분을 뺀 값이다.
