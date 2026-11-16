@@ -23,6 +23,9 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
     {
         private static readonly CultureInfo Korean = new("ko-KR");
 
+        /// <summary>한 번에 불러오는 행 수. 나머지는 "더 보기"로 이어 붙인다.</summary>
+        internal const int PageSize = 50;
+
         private readonly IPaymentHistoryService _paymentHistoryService;
         private readonly IOrderService _orderService;
         private readonly IPrintService _printService;
@@ -67,6 +70,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 await LoadPaymentHistoryAsync();
             });
             SearchCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
+            LoadMoreCommand = new DelegateCommand(async () => await LoadMoreAsync(), () => HasMore && !IsLoading);
             ReprintReceiptCommand = new DelegateCommand(async () => await ReprintReceiptAsync());
             CancelPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await CancelPaymentAsync(p));
             RetryPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetryPaymentAsync(p));
@@ -158,15 +162,35 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public bool IsLoading
         {
             get => _isLoading;
-            private set => SetProperty(ref _isLoading, value);
+            private set
+            {
+                if (SetProperty(ref _isLoading, value))
+                {
+                    LoadMoreCommand.RaiseCanExecuteChanged();
+                }
+            }
         }
 
         /// <summary>조회 조건에 맞는 전체 건수(불러온 행 수가 아니다).</summary>
         public int ResultCount
         {
             get => _resultCount;
-            private set => SetProperty(ref _resultCount, value);
+            private set
+            {
+                if (SetProperty(ref _resultCount, value))
+                {
+                    RaiseLoadedChanged();
+                }
+            }
         }
+
+        /// <summary>아직 불러오지 않은 행이 있는지.</summary>
+        public bool HasMore => Orders.Count < ResultCount;
+
+        public int RemainingCount => Math.Max(0, ResultCount - Orders.Count);
+
+        /// <summary>머리줄의 건수. 일부만 불러왔으면 "120건 중 50건 표시".</summary>
+        public string CountText => HasMore ? $"{ResultCount:N0}건 중 {Orders.Count:N0}건 표시" : $"{ResultCount:N0}건";
 
         /// <summary>조회 조건에 맞는 전체 결제 합계.</summary>
         public decimal ResultPaidTotal
@@ -183,6 +207,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public DelegateCommand<string> SelectMethodCommand { get; }
         public DelegateCommand ToggleSyncFailedCommand { get; }
         public DelegateCommand SearchCommand { get; }
+        public DelegateCommand LoadMoreCommand { get; }
         public DelegateCommand ReprintReceiptCommand { get; }
         public DelegateCommand<PaymentTransactionDTO> CancelPaymentCommand { get; }
         public DelegateCommand<PaymentTransactionDTO> RetryPaymentCommand { get; }
@@ -226,32 +251,40 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             await LoadPaymentHistoryAsync();
         }
 
-        internal async Task LoadPaymentHistoryAsync(int? keepOrderId = null)
+        private PaymentHistoryFilterDTO BuildFilter(int offset, int take) => new()
+        {
+            StartDate = StartDate.Date,
+            EndDate = EndDate.Date.AddDays(1).AddSeconds(-1),
+            PaymentMethod = MethodFilter switch
+            {
+                "현금" => "Cash",
+                "카드" => "Card",
+                _ => null
+            },
+            ShowOnlySyncFailed = ShowOnlySyncFailed,
+            Offset = offset,
+            PageSize = take
+        };
+
+        /// <summary>
+        /// 첫 쪽부터 다시 불러온다. keepLoaded가 true면 이미 펼쳐 본 만큼을 한 번에 다시 불러와
+        /// 취소·재결제 뒤에도 보던 위치와 선택이 유지된다.
+        /// </summary>
+        internal async Task LoadPaymentHistoryAsync(int? keepOrderId = null, bool keepLoaded = false)
         {
             var selectedId = keepOrderId ?? SelectedRow?.Order.OrderId;
+            var take = keepLoaded ? Math.Max(PageSize, Orders.Count) : PageSize;
             IsLoading = true;
             try
             {
-                var filter = new PaymentHistoryFilterDTO
-                {
-                    StartDate = StartDate.Date,
-                    EndDate = EndDate.Date.AddDays(1).AddSeconds(-1),
-                    PaymentMethod = MethodFilter switch
-                    {
-                        "현금" => "Cash",
-                        "카드" => "Card",
-                        _ => null
-                    },
-                    ShowOnlySyncFailed = ShowOnlySyncFailed,
-                    PageSize = 200
-                };
-
+                var filter = BuildFilter(0, take);
                 var (items, _) = await _paymentHistoryService.GetPaymentHistoryAsync(filter);
                 var summary = await _paymentHistoryService.GetPaymentHistorySummaryAsync(filter);
                 FailedSyncCount = await _paymentSyncService.GetFailedTransactionCountAsync();
 
+                // 서버가 정한 순서(최근 결제순)를 그대로 써야 "더 보기"로 이어 붙인 행이 어긋나지 않는다.
                 Orders.Clear();
-                foreach (var item in items.OrderByDescending(i => i.OrderDate))
+                foreach (var item in items)
                 {
                     Orders.Add(new PaymentHistoryRow(item, StartDate.Date != EndDate.Date));
                 }
@@ -270,7 +303,50 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             {
                 IsLoading = false;
                 RaisePropertyChanged(nameof(HasNoResults));
+                RaiseLoadedChanged();
             }
+        }
+
+        /// <summary>다음 쪽을 목록 끝에 이어 붙인다.</summary>
+        internal async Task LoadMoreAsync()
+        {
+            if (!HasMore || IsLoading)
+            {
+                return;
+            }
+
+            IsLoading = true;
+            try
+            {
+                var filter = BuildFilter(Orders.Count, PageSize);
+                var (items, totalCount) = await _paymentHistoryService.GetPaymentHistoryAsync(filter);
+                var loaded = Orders.Select(o => o.Order.OrderId).ToHashSet();
+                foreach (var item in items.Where(i => !loaded.Contains(i.OrderId)))
+                {
+                    Orders.Add(new PaymentHistoryRow(item, StartDate.Date != EndDate.Date));
+                }
+
+                // 그사이 새 결제가 생겼으면 건수만 맞춘다(합계는 다음 조회 때 갱신).
+                ResultCount = Math.Max(totalCount, Orders.Count);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "결제 내역 추가 조회 실패");
+                _toastService.Show("결제 내역을 더 불러오지 못했습니다.", ToastKind.Error);
+            }
+            finally
+            {
+                IsLoading = false;
+                RaiseLoadedChanged();
+            }
+        }
+
+        private void RaiseLoadedChanged()
+        {
+            RaisePropertyChanged(nameof(HasMore));
+            RaisePropertyChanged(nameof(RemainingCount));
+            RaisePropertyChanged(nameof(CountText));
+            LoadMoreCommand.RaiseCanExecuteChanged();
         }
 
         private async Task ReprintReceiptAsync()
@@ -330,7 +406,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 await _dialogService.AlertAsync("결제를 취소하지 못했습니다", ex.Message, DialogTone.Danger);
             }
 
-            await LoadPaymentHistoryAsync(payment.OrderId);
+            await LoadPaymentHistoryAsync(payment.OrderId, keepLoaded: true);
         }
 
         /// <summary>Re-pays a cancelled transaction through the same payment overlay as the order screen.</summary>
@@ -370,7 +446,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 await _dialogService.AlertAsync("재결제하지 못했습니다", ex.Message, DialogTone.Danger);
             }
 
-            await LoadPaymentHistoryAsync(payment.OrderId);
+            await LoadPaymentHistoryAsync(payment.OrderId, keepLoaded: true);
         }
 
         private async Task RetrySyncAsync(PaymentTransactionDTO? payment)
@@ -383,7 +459,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             var synced = await _paymentSyncService.RetryTransactionAsync(payment.PaymentTransactionId);
             _toastService.Show(synced ? "동기화 상태를 다시 맞췄습니다." : "동기화에 실패했습니다. 잠시 후 다시 시도하세요.",
                 synced ? ToastKind.Success : ToastKind.Error);
-            await LoadPaymentHistoryAsync(payment.OrderId);
+            await LoadPaymentHistoryAsync(payment.OrderId, keepLoaded: true);
         }
 
         #region INavigationAware

@@ -62,6 +62,55 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal(20000m + 249 * 1000m, viewModel.ResultPaidTotal);
         }
 
+        private void SeedExtraOrders(int count)
+        {
+            using var context = _database.CreateContext();
+            var table = context.Tables.First();
+            context.Orders.AddRange(Enumerable.Range(1, count)
+                .Select(i => TestStore.PaidOrder(table, $"20260101-{i + 1:D3}", DateTime.Now.AddMinutes(-10).AddSeconds(-i), 1000m, "Card")));
+            context.SaveChanges();
+        }
+
+        [Fact]
+        public async Task 더_보기는_다음_쪽을_이어_붙이고_끝까지_불러오면_사라진다()
+        {
+            SeedExtraOrders(119);
+            var viewModel = CreateViewModel();
+
+            await viewModel.LoadPaymentHistoryAsync();
+            Assert.Equal(50, viewModel.Orders.Count);
+            Assert.True(viewModel.HasMore);
+            Assert.Equal("120건 중 50건 표시", viewModel.CountText);
+
+            await viewModel.LoadMoreAsync();
+            Assert.Equal(100, viewModel.Orders.Count);
+
+            await viewModel.LoadMoreAsync();
+            Assert.Equal(120, viewModel.Orders.Count);
+            Assert.False(viewModel.HasMore);
+            Assert.Equal("120건", viewModel.CountText);
+            Assert.Equal(120, viewModel.Orders.Select(o => o.Order.OrderId).Distinct().Count());
+            Assert.Equal(20000m + 119 * 1000m, viewModel.ResultPaidTotal);
+        }
+
+        [Fact]
+        public async Task 펼쳐_본_뒤_결제를_취소해도_보던_행과_선택이_유지된다()
+        {
+            SeedExtraOrders(119);
+            var viewModel = CreateViewModel();
+            await viewModel.LoadPaymentHistoryAsync();
+            await viewModel.LoadMoreAsync();
+            var last = viewModel.Orders[^1];
+            viewModel.SelectedRow = last;
+            _dialogs.ConfirmAnswers.Enqueue(true);
+
+            await viewModel.CancelPaymentAsync(last.Order.PaymentTransactions.Single());
+
+            Assert.Equal(100, viewModel.Orders.Count);
+            Assert.Equal(last.Order.OrderId, viewModel.SelectedRow?.Order.OrderId);
+            Assert.Equal(PaymentRowState.Cancelled, viewModel.SelectedRow!.State);
+        }
+
         [Fact]
         public async Task 취소_확인에서_닫기를_고르면_결제가_그대로_남는다()
         {

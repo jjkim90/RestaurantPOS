@@ -66,6 +66,21 @@ namespace RestaurantPOS.Tests.Services
         }
 
         [Fact]
+        public async Task 건너뛸_행_수를_주면_그_다음부터_이어서_돌려준다()
+        {
+            Seed(s => Enumerable.Range(1, 7)
+                .Select(i => TestStore.PaidOrder(s.Table1, $"T-{i:D3}", Noon.AddMinutes(i), 1000m, "Cash")));
+
+            var filter = Today();
+            filter.Offset = 5;
+            filter.PageSize = 5;
+            var (items, totalCount) = await CreateService().GetPaymentHistoryAsync(filter);
+
+            Assert.Equal(7, totalCount);
+            Assert.Equal(new[] { "T-002", "T-001" }, items.Select(i => i.OrderNumber));
+        }
+
+        [Fact]
         public async Task 요약은_결제수단_필터를_목록과_똑같이_적용한다()
         {
             Seed(s => new[]

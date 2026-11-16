@@ -34,7 +34,7 @@ namespace RestaurantPOS.Services.Services
                 .Include(o => o.Table)
                 .OrderByDescending(o => o.PaymentDate)
                 .ThenByDescending(o => o.OrderId)
-                .Skip((filter.PageNumber - 1) * filter.PageSize)
+                .Skip(filter.Offset ?? (filter.PageNumber - 1) * filter.PageSize)
                 .Take(filter.PageSize)
                 .ToListAsync();
 
@@ -61,7 +61,9 @@ namespace RestaurantPOS.Services.Services
         {
             filter.SetDefaults();
 
+            // 읽기 전용 조회라 추적하지 않는다. 다른 컨텍스트가 방금 바꾼 결제 상태도 그대로 읽힌다.
             var query = _unitOfWork.OrderRepository.Query()
+                .AsNoTracking()
                 .Where(o => o.Status == "Completed" || o.Status == "Cancelled");
 
             // 날짜 필터

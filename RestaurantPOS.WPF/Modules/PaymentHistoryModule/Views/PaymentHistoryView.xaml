@@ -155,11 +155,19 @@
                     <TextBlock Style="{StaticResource PosTextMuted}">
                         <Run Text="{Binding PeriodText, Mode=OneWay}" />
                         <Run Text=" · " />
-                        <Run Text="{Binding ResultCount, Mode=OneWay, StringFormat='{}{0}건'}" />
+                        <Run Text="{Binding CountText, Mode=OneWay}" />
                     </TextBlock>
                 </DockPanel>
 
                 <Border Grid.Row="4" Style="{StaticResource PosCard}" Padding="8">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Bottom" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                Style="{StaticResource PosButtonSecondaryTouch}"
+                                Command="{Binding LoadMoreCommand}"
+                                Visibility="{Binding HasMore, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="HistoryLoadMore" AutomationProperties.Name="더 보기">
+                            <TextBlock Text="{Binding RemainingCount, StringFormat='더 보기 (남은 {0:N0}건)'}" />
+                        </Button>
                     <Grid>
                         <ListBox Style="{StaticResource PosListBox}"
                                  ItemsSource="{Binding Orders}"
@@ -169,6 +177,7 @@
                         <controls:EmptyState Icon="Receipt24" Title="결제 내역이 없습니다" Message="다른 기간이나 결제 수단을 선택해 보세요."
                                              Visibility="{Binding HasNoResults, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
+                    </DockPanel>
                 </Border>
             </Grid>
 

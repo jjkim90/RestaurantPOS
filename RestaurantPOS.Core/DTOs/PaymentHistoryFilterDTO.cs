@@ -12,6 +12,9 @@ namespace RestaurantPOS.Core.DTOs
         public bool ShowOnlySyncFailed { get; set; } = false; // UI와 일치시키기 위한 별칭
         public int PageNumber { get; set; } = 1;
         public int PageSize { get; set; } = 50;
+
+        /// <summary>건너뛸 행 수. 지정하면 PageNumber 대신 쓴다("더 보기"로 이어 붙일 때).</summary>
+        public int? Offset { get; set; }
         
         // 기본값 설정
         public void SetDefaults()
