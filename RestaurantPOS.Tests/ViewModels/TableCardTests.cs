@@ -36,6 +36,19 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal("소주 외 1종 · 4개", Card(("소주", 2), ("파전", 1), ("소주", 1)).MenuSummary);
         }
 
+        [Theory]
+        [InlineData(true, TableStatus.Available, "빈 테이블")]
+        [InlineData(true, TableStatus.Occupied, "사용중")]
+        [InlineData(false, TableStatus.Available, "비어 있음")]
+        [InlineData(false, TableStatus.Occupied, "접수")]
+        public void 포장_배달_대기_자리는_테이블과_다른_말로_상태를_적는다(bool isDiningTable, TableStatus status, string expected)
+        {
+            var card = new TableViewModel(new TableDto { TableName = isDiningTable ? "테이블1" : "포장-1", TableStatus = status, IsEditable = isDiningTable });
+
+            Assert.Equal(!isDiningTable, card.IsSystemSlot);
+            Assert.Equal(expected, card.StatusText);
+        }
+
         [Fact]
         public void 주문이_없으면_요약을_비운다()
         {

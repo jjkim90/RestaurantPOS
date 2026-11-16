@@ -366,10 +366,13 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
         public bool IsAvailable => _table.TableStatus == Core.Enums.TableStatus.Available;
         public bool IsOccupied => _table.TableStatus == Core.Enums.TableStatus.Occupied;
 
+        /// <summary>포장·배달·대기 자리(시스템이 관리하는 자리)인지. 테이블이 아니므로 상태를 부르는 말이 다르다.</summary>
+        public bool IsSystemSlot => !_table.IsEditable;
+
         public string StatusText => _table.TableStatus switch
         {
-            Core.Enums.TableStatus.Available => "빈 테이블",
-            Core.Enums.TableStatus.Occupied => "사용중",
+            Core.Enums.TableStatus.Available => IsSystemSlot ? "비어 있음" : "빈 테이블",
+            Core.Enums.TableStatus.Occupied => IsSystemSlot ? "접수" : "사용중",
             Core.Enums.TableStatus.Reserved => "예약됨",
             Core.Enums.TableStatus.Cleaning => "정리중",
             _ => "알 수 없음"
