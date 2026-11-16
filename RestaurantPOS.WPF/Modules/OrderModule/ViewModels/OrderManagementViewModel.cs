@@ -115,6 +115,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         /// <summary>Total quantity waiting to be sent to the kitchen.</summary>
         public int PendingKitchenCount => NewOrderItems.Sum(i => i.Quantity);
 
+        /// <summary>전송 버튼 글자. 보낼 메뉴가 있으면 몇 개가 나가는지 버튼에 바로 보여 준다.</summary>
+        public string SendButtonText => HasNewItems ? $"주방 전송 ({PendingKitchenCount})" : "주방 전송";
+
         public bool IsBusy
         {
             get => _isBusy;
@@ -262,6 +265,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             {
                 UpdateTotalAmount();
                 RaisePropertyChanged(nameof(PendingKitchenCount));
+                RaisePropertyChanged(nameof(SendButtonText));
             }
         }
 
@@ -358,7 +362,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     }
                 }
 
-                // 새 항목만 주방으로 전송(확정). 주방 출력은 OrderService에서 처리.
+                // 새 항목만 주방으로 전송. 주방 출력은 OrderService에서 처리.
                 var sendResult = await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
 
                 foreach (var item in NewOrderItems.ToList())
@@ -389,8 +393,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "주문 확정 실패 - TableId: {TableId}, OrderId: {OrderId}", _currentTableId, _currentOrderId);
-                await _dialogService.AlertAsync("주문을 확정하지 못했습니다", ex.Message, DialogTone.Danger);
+                Log.Error(ex, "주방 전송 실패 - TableId: {TableId}, OrderId: {OrderId}", _currentTableId, _currentOrderId);
+                await _dialogService.AlertAsync("주방으로 보내지 못했습니다", ex.Message, DialogTone.Danger);
                 return false;
             }
             finally
@@ -460,7 +464,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
 
                 if (_currentOrderId == 0 || !ExistingOrderItems.Any())
                 {
-                    await _dialogService.AlertAsync("결제할 주문이 없습니다", "메뉴를 담고 주문을 확정한 뒤 결제하세요.", DialogTone.Warning);
+                    await _dialogService.AlertAsync("결제할 주문이 없습니다", "메뉴를 담아 주방으로 보낸 뒤 결제하세요.", DialogTone.Warning);
                     return;
                 }
 
@@ -689,6 +693,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
             RaisePropertyChanged(nameof(HasNewItems));
             RaisePropertyChanged(nameof(HasNoItems));
             RaisePropertyChanged(nameof(PendingKitchenCount));
+            RaisePropertyChanged(nameof(SendButtonText));
             ConfirmOrderCommand.RaiseCanExecuteChanged();
             PaymentCommand.RaiseCanExecuteChanged();
         }

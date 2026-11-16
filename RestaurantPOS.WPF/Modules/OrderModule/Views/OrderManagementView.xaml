@@ -228,10 +228,10 @@
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource PosButtonPrimaryLarge}"
                                     Command="{Binding ConfirmOrderCommand}"
-                                    AutomationProperties.Name="주문 확정">
+                                    AutomationProperties.Name="주방 전송">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Send24" FontSize="20" />
-                                    <TextBlock Margin="8,0,0,0" Text="주문 확정" />
+                                    <TextBlock Margin="8,0,0,0" Text="{Binding SendButtonText}" AutomationProperties.AutomationId="SendButtonText" />
                                 </StackPanel>
                             </Button>
                             <Button Grid.Column="2" Style="{StaticResource PayButtonStyle}"

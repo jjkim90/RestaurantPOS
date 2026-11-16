@@ -23,7 +23,7 @@ namespace RestaurantPOS.WPF.Modules.TableModule.Services
         {
             try
             {
-                // 빈 테이블과 사용중 테이블은 바로 주문 화면으로 이동. 테이블 상태는 주문 확정 시에만 바뀜.
+                // 빈 테이블과 사용중 테이블은 바로 주문 화면으로 이동. 테이블 상태는 첫 주방 전송 때만 바뀜.
                 if (table.IsAvailable || table.IsOccupied)
                 {
                     await MoveToOrderScreenAsync(table.TableId);

@@ -173,7 +173,7 @@
 
         <!-- Actions -->
         <StackPanel Margin="0,24,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Style="{StaticResource PosButtonSecondaryTouch}" MinWidth="120" Content="취소" Command="{Binding CancelCommand}" />
+            <Button Style="{StaticResource PosButtonSecondaryTouch}" MinWidth="120" Content="닫기" Command="{Binding CancelCommand}" AutomationProperties.Name="닫기" />
             <Button Margin="10,0,0,0" MinWidth="220" Style="{StaticResource PosButtonPrimaryLarge}"
                     Command="{Binding CompleteCashCommand}" IsDefault="{Binding IsCash}"
                     Visibility="{Binding IsCash, Converter={StaticResource BooleanToVisibilityConverter}}"

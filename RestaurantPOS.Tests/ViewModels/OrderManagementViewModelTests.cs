@@ -176,11 +176,14 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.Equal("테이블1", viewModel.TableDisplayName);
             Assert.Equal(3, viewModel.MenuItems.Count);
 
+            Assert.Equal("주방 전송", viewModel.SendButtonText);
             Tap(viewModel, "김치찌개");
             Tap(viewModel, "김치찌개");
             Tap(viewModel, "콜라");
             Assert.Equal(3, viewModel.PendingKitchenCount);
+            Assert.Equal("주방 전송 (3)", viewModel.SendButtonText);
             Assert.True(await viewModel.ConfirmOrderAsync());
+            Assert.Equal("주방 전송", viewModel.SendButtonText);
 
             Assert.Empty(viewModel.NewOrderItems);
             Assert.Equal(2, viewModel.ExistingOrderItems.Count);
