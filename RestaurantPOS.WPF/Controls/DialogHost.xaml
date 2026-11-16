@@ -40,7 +40,10 @@
                         <Border.RenderTransform>
                             <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
                         </Border.RenderTransform>
-                        <ContentPresenter Content="{Binding Content}" />
+                        <!-- 작은 화면에서 내용이 창보다 길면 아래쪽 버튼이 잘리지 않고 카드 안에서 스크롤된다. -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ContentPresenter Content="{Binding Content}" />
+                        </ScrollViewer>
                     </Border>
                 </Grid>
                 <DataTemplate.Triggers>

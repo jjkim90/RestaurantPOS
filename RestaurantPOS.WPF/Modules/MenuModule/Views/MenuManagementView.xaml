@@ -31,9 +31,9 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="360" />
+            <ColumnDefinition Width="40*" MinWidth="250" MaxWidth="360" />
             <ColumnDefinition Width="20" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="60*" />
         </Grid.ColumnDefinitions>
 
         <!-- Categories -->

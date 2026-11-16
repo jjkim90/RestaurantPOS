@@ -32,9 +32,9 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="340" />
+            <ColumnDefinition Width="38*" MinWidth="240" MaxWidth="340" />
             <ColumnDefinition Width="20" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="62*" />
         </Grid.ColumnDefinitions>
 
         <!-- Halls -->
