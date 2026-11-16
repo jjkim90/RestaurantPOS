@@ -94,7 +94,31 @@ namespace RestaurantPOS.Services.Services
             if (filter.ShowOnlySyncErrors || filter.ShowOnlySyncFailed)
                 query = query.Where(o => o.PaymentTransactions.Any(pt => pt.SyncStatus == "Failed"));
 
+            // 검색: 주문번호나 테이블 이름의 일부, 숫자만 넣으면 주문 금액·결제 금액과도 맞춰 본다.
+            if (!string.IsNullOrWhiteSpace(filter.SearchText))
+            {
+                var text = filter.SearchText.Trim();
+                var isAmount = TryParseAmount(text, out var amount);
+                query = query.Where(o =>
+                    o.OrderNumber.Contains(text) ||
+                    o.Table.TableName.Contains(text) ||
+                    (isAmount && (o.TotalAmount == amount || o.PaymentTransactions.Any(pt => pt.Amount == amount))));
+            }
+
             return query;
+        }
+
+        /// <summary>"36,000", "36000원"처럼 숫자와 자릿수 기호·'원'만 있으면 금액으로 본다.</summary>
+        private static bool TryParseAmount(string text, out decimal amount)
+        {
+            amount = 0;
+            if (text.Any(c => !char.IsDigit(c) && c != ',' && c != '원' && c != ' '))
+            {
+                return false;
+            }
+
+            var digits = new string(text.Where(char.IsDigit).ToArray());
+            return digits.Length is > 0 and <= 12 && decimal.TryParse(digits, out amount);
         }
 
         public async Task<PaymentHistoryDTO?> GetPaymentHistoryDetailAsync(int orderId)

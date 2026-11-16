@@ -138,6 +138,28 @@ namespace RestaurantPOS.Tests.ViewModels
         }
 
         [Fact]
+        public async Task 검색어를_적용하면_결과와_요약이_함께_좁혀지고_지우면_돌아온다()
+        {
+            SeedExtraOrders(3);
+            var viewModel = CreateViewModel();
+            await viewModel.LoadPaymentHistoryAsync();
+            Assert.Equal(4, viewModel.ResultCount);
+
+            viewModel.SearchText = "20,000";
+            Assert.Equal(4, viewModel.ResultCount); // 입력만으로는 조회하지 않는다
+            await viewModel.ApplySearchAsync();
+
+            Assert.Equal("20260101-001", Assert.Single(viewModel.Orders).Order.OrderNumber);
+            Assert.Equal("검색 1건", viewModel.CountText);
+            Assert.Equal(20000m, viewModel.ResultPaidTotal);
+
+            viewModel.SearchText = string.Empty;
+            await viewModel.ApplySearchAsync();
+            Assert.Equal(4, viewModel.ResultCount);
+            Assert.False(viewModel.IsSearching);
+        }
+
+        [Fact]
         public async Task 더_보기는_다음_쪽을_이어_붙이고_끝까지_불러오면_사라진다()
         {
             SeedExtraOrders(119);

@@ -10,6 +10,9 @@ namespace RestaurantPOS.Core.DTOs
         public string? OrderStatus { get; set; } // null=전체, "Completed"=완료, "Cancelled"=취소
         public bool ShowOnlySyncErrors { get; set; } = false;
         public bool ShowOnlySyncFailed { get; set; } = false; // UI와 일치시키기 위한 별칭
+        /// <summary>주문번호·테이블 이름의 일부, 또는 금액(숫자). 비어 있으면 검색하지 않는다.</summary>
+        public string? SearchText { get; set; }
+
         public int PageNumber { get; set; } = 1;
         public int PageSize { get; set; } = 50;
 

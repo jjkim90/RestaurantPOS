@@ -45,6 +45,8 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         private int _failedSyncCount;
         private bool _isLoading;
         private int _resultCount;
+        private string _searchText = string.Empty;
+        private string _appliedSearch = string.Empty;
         private decimal _resultPaidTotal;
 
         public PaymentHistoryViewModel(
@@ -77,6 +79,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
             });
             SearchCommand = new DelegateCommand(async () => await LoadPaymentHistoryAsync());
             LoadMoreCommand = new DelegateCommand(async () => await LoadMoreAsync(), () => HasMore && !IsLoading);
+            ApplySearchCommand = new DelegateCommand(async () => await ApplySearchAsync());
             ReprintReceiptCommand = new DelegateCommand(async () => await ReprintReceiptAsync());
             CancelPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await CancelPaymentAsync(p));
             RetryPaymentCommand = new DelegateCommand<PaymentTransactionDTO>(async p => await RetryPaymentAsync(p));
@@ -165,6 +168,25 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
 
         public bool HasFailedSync => FailedSyncCount > 0;
 
+        /// <summary>
+        /// 검색어(주문번호·테이블·금액). 입력만으로는 조회하지 않고 Enter나 검색 버튼으로 적용한다.
+        /// 적용해 둔 검색어를 지우면 바로 전체 목록으로 돌아간다.
+        /// </summary>
+        public string SearchText
+        {
+            get => _searchText;
+            set
+            {
+                if (SetProperty(ref _searchText, value ?? string.Empty) && _searchText.Trim().Length == 0 && _appliedSearch.Length > 0)
+                {
+                    _ = ApplySearchAsync();
+                }
+            }
+        }
+
+        /// <summary>지금 목록에 적용된 검색어가 있는지(머리줄에 "검색 결과"를 붙일 때 쓴다).</summary>
+        public bool IsSearching => _appliedSearch.Length > 0;
+
         public bool IsLoading
         {
             get => _isLoading;
@@ -196,7 +218,8 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public int RemainingCount => Math.Max(0, ResultCount - Orders.Count);
 
         /// <summary>머리줄의 건수. 일부만 불러왔으면 "120건 중 50건 표시".</summary>
-        public string CountText => HasMore ? $"{ResultCount:N0}건 중 {Orders.Count:N0}건 표시" : $"{ResultCount:N0}건";
+        public string CountText => (IsSearching ? "검색 " : string.Empty) +
+            (HasMore ? $"{ResultCount:N0}건 중 {Orders.Count:N0}건 표시" : $"{ResultCount:N0}건");
 
         /// <summary>조회 조건에 맞는 전체 결제 합계.</summary>
         public decimal ResultPaidTotal
@@ -214,6 +237,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
         public DelegateCommand ToggleSyncFailedCommand { get; }
         public DelegateCommand SearchCommand { get; }
         public DelegateCommand LoadMoreCommand { get; }
+        public DelegateCommand ApplySearchCommand { get; }
         public DelegateCommand ReprintReceiptCommand { get; }
         public DelegateCommand<PaymentTransactionDTO> CancelPaymentCommand { get; }
         public DelegateCommand<PaymentTransactionDTO> RetryPaymentCommand { get; }
@@ -280,6 +304,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 _ => null
             },
             ShowOnlySyncFailed = ShowOnlySyncFailed,
+            SearchText = _appliedSearch.Length > 0 ? _appliedSearch : null,
             Offset = offset,
             PageSize = take
         };
@@ -323,6 +348,13 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 RaisePropertyChanged(nameof(HasNoResults));
                 RaiseLoadedChanged();
             }
+        }
+
+        internal async Task ApplySearchAsync()
+        {
+            _appliedSearch = SearchText.Trim();
+            RaisePropertyChanged(nameof(IsSearching));
+            await LoadPaymentHistoryAsync();
         }
 
         /// <summary>다음 쪽을 목록 끝에 이어 붙인다.</summary>

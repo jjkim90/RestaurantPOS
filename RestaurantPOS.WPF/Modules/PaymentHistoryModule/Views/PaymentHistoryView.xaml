@@ -90,6 +90,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -149,7 +150,26 @@
                     </StackPanel>
                 </DockPanel>
 
-                <DockPanel Grid.Row="3" Margin="2,0,2,8">
+                <!-- Search: 영수증을 들고 온 손님의 결제를 주문번호·금액으로 바로 찾는다. -->
+                <Grid Grid.Row="3" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:TextBox PlaceholderText="주문번호·테이블·금액 검색" FontSize="15" MinHeight="44" ClearButtonEnabled="True"
+                                Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.AutomationId="HistorySearch" AutomationProperties.Name="결제 내역 검색">
+                        <ui:TextBox.InputBindings>
+                            <KeyBinding Key="Return" Command="{Binding ApplySearchCommand}" />
+                        </ui:TextBox.InputBindings>
+                    </ui:TextBox>
+                    <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource PosButtonSecondary}" MinWidth="0" Padding="14,0"
+                            Command="{Binding ApplySearchCommand}" AutomationProperties.Name="검색" ToolTip="검색">
+                        <ui:SymbolIcon Symbol="Search24" FontSize="18" />
+                    </Button>
+                </Grid>
+
+                <DockPanel Grid.Row="4" Margin="2,0,2,8">
                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource PosTextAmount}"
                                Text="{Binding ResultPaidTotal, StringFormat='결제 합계 {0:N0}원'}" AutomationProperties.AutomationId="HistoryPaidTotal" />
                     <TextBlock Style="{StaticResource PosTextMuted}">
@@ -159,7 +179,7 @@
                     </TextBlock>
                 </DockPanel>
 
-                <Border Grid.Row="4" Style="{StaticResource PosCard}" Padding="8">
+                <Border Grid.Row="5" Style="{StaticResource PosCard}" Padding="8">
                     <DockPanel>
                         <Button DockPanel.Dock="Bottom" Margin="0,8,0,0" HorizontalAlignment="Stretch"
                                 Style="{StaticResource PosButtonSecondaryTouch}"

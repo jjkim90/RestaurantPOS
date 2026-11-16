@@ -85,6 +85,51 @@ namespace RestaurantPOS.Tests.Services
             Assert.Equal(250000m, summary.PaidTotal);
         }
 
+        [Theory]
+        [InlineData("T-00", new[] { "T-002", "T-001" })]   // 주문번호 일부
+        [InlineData("테이블2", new[] { "T-002" })]            // 테이블 이름
+        [InlineData("30,000", new[] { "T-002" })]           // 금액(자릿수 기호 포함)
+        [InlineData("20000원", new[] { "T-001" })]           // 금액('원' 포함)
+        [InlineData("없는값", new string[0])]
+        public async Task 검색어는_주문번호_테이블_금액으로_찾는다(string searchText, string[] expected)
+        {
+            Seed(s => new[]
+            {
+                TestStore.PaidOrder(s.Table1, "T-001", Noon, 20000m, "Cash"),
+                TestStore.PaidOrder(s.Table2, "T-002", Noon.AddMinutes(10), 30000m, "Card"),
+                TestStore.PaidOrder(s.Table1, "X-003", Noon.AddMinutes(20), 9000m, "Card")
+            });
+
+            var filter = Today();
+            filter.SearchText = searchText;
+            var (items, totalCount) = await CreateService().GetPaymentHistoryAsync(filter);
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(filter);
+
+            Assert.Equal(expected, items.Select(i => i.OrderNumber));
+            Assert.Equal(expected.Length, totalCount);
+            Assert.Equal(expected.Length, summary.OrderCount);
+        }
+
+        [Fact]
+        public async Task 검색은_기간과_결제수단_필터와_함께_적용한다()
+        {
+            Seed(s => new[]
+            {
+                TestStore.PaidOrder(s.Table1, "T-001", Noon, 20000m, "Cash"),
+                TestStore.PaidOrder(s.Table1, "T-002", Noon.AddMinutes(10), 30000m, "Card"),
+                TestStore.PaidOrder(s.Table1, "T-003", Noon.AddDays(-1), 30000m, "Card")
+            });
+
+            var filter = Today();
+            filter.SearchText = "테이블1";
+            filter.PaymentMethod = "카드";
+            var (items, _) = await CreateService().GetPaymentHistoryAsync(filter);
+            var summary = await CreateService().GetPaymentHistorySummaryAsync(filter);
+
+            Assert.Equal(new[] { "T-002" }, items.Select(i => i.OrderNumber));
+            Assert.Equal(30000m, summary.PaidTotal);
+        }
+
         [Fact]
         public async Task 건너뛸_행_수를_주면_그_다음부터_이어서_돌려준다()
         {
