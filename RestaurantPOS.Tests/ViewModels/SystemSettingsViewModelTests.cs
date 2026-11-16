@@ -14,11 +14,13 @@ namespace RestaurantPOS.Tests.ViewModels
         private readonly FakeUserPreferences _preferences = new();
         private readonly FakeToastService _toasts = new();
 
+        private readonly RecordingPrintService _printer = new();
+
         private SystemSettingsViewModel CreateViewModel() => new(
             new StubThemeService(),
             _preferences,
             _toasts,
-            new RecordingPrintService(),
+            _printer,
             new FakeDialogService(),
             new StubDemoDataService(),
             new RegionManager(),
@@ -64,6 +66,39 @@ namespace RestaurantPOS.Tests.ViewModels
             viewModel.SelectedElapsedAlert = viewModel.ElapsedAlertOptions.Single(o => o.WarningMinutes == 0);
             Assert.Equal(0, _preferences.ElapsedWarningMinutes);
             Assert.Equal("경과 시간 색 알림을 껐습니다.", _toasts.Shown[^1].Message);
+        }
+
+        [Fact]
+        public void 매장_정보를_바꿔_저장하면_환경설정과_다음_영수증에_반영된다()
+        {
+            var viewModel = CreateViewModel();
+            Assert.Equal("맛있는 식당", viewModel.StoreName);
+            Assert.False(viewModel.SaveStoreInfoCommand.CanExecute());   // 바뀐 것이 없다
+
+            viewModel.StoreName = "  한옥마루  ";
+            viewModel.StorePhone = "";
+            Assert.True(viewModel.SaveStoreInfoCommand.CanExecute());
+            viewModel.SaveStoreInfoCommand.Execute();
+
+            Assert.Equal("한옥마루", _preferences.StoreName);
+            Assert.Equal(string.Empty, _preferences.StorePhone);
+            Assert.Equal("한옥마루", _printer.StoreName);
+            Assert.Equal(string.Empty, _printer.StorePhone);
+            Assert.Equal("한옥마루", viewModel.StoreName);
+            Assert.Equal(1, _preferences.SaveCount);
+            Assert.False(viewModel.SaveStoreInfoCommand.CanExecute());
+        }
+
+        [Fact]
+        public void 매장_이름이_비어_있으면_저장할_수_없다()
+        {
+            var viewModel = CreateViewModel();
+
+            viewModel.StoreName = "   ";
+
+            Assert.False(viewModel.SaveStoreInfoCommand.CanExecute());
+            viewModel.SaveStoreInfoCommand.Execute();
+            Assert.Equal(0, _preferences.SaveCount);
         }
 
         private sealed class StubThemeService : IThemeService

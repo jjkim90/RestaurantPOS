@@ -17,8 +17,9 @@ namespace RestaurantPOS.Services
 {
     public class PrintService : IPrintService
     {
-        private const string STORE_NAME = "맛있는 식당";
-        private const string STORE_PHONE = "Tel: 02-1234-5678";
+        /// <summary>매장 정보를 정하지 않았을 때 영수증에 찍는 예시 값.</summary>
+        public const string DefaultStoreName = "맛있는 식당";
+        public const string DefaultStorePhone = "02-1234-5678";
         private const string SEPARATOR_LINE = "=====================================";
         private const string DASH_LINE = "-------------------------------------";
         private const double KITCHEN_RULE_FONT_SIZE = 12; // 주방 주문서 본문(14pt)에서도 구분선이 한 줄에 들어가게
@@ -32,6 +33,10 @@ namespace RestaurantPOS.Services
 
         /// <summary>현재 출력 방식. 시스템 설정에서 바꾸면 다음 출력부터 바로 반영된다.</summary>
         public PrintMode Mode { get; set; }
+
+        public string StoreName { get; set; } = DefaultStoreName;
+
+        public string StorePhone { get; set; } = DefaultStorePhone;
 
         /// <summary>
         /// Printing:Mode(Printer·Preview·Off)를 읽는다. 값이 없으면 이전 설정 PrinterSettings:DisablePrinting을 따르고,
@@ -234,8 +239,12 @@ namespace RestaurantPOS.Services
                 header.Inlines.Add(new Run("[ 재출력 ]\n") { FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Brushes.Red });
             }
             
-            header.Inlines.Add(new Run(STORE_NAME) { FontSize = 16, FontWeight = FontWeights.Bold });
-            header.Inlines.Add(new Run("\n" + STORE_PHONE));
+            header.Inlines.Add(new Run(string.IsNullOrWhiteSpace(StoreName) ? DefaultStoreName : StoreName.Trim()) { FontSize = 16, FontWeight = FontWeights.Bold });
+            if (!string.IsNullOrWhiteSpace(StorePhone))
+            {
+                header.Inlines.Add(new Run("\nTel: " + StorePhone.Trim()));
+            }
+
             header.Inlines.Add(new Run("\n" + SEPARATOR_LINE));
 
             document.Blocks.Add(header);

@@ -73,6 +73,32 @@
                 </DockPanel>
             </Border>
 
+            <!-- Store info -->
+            <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PosTextBodyStrong}" Text="매장 정보" />
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextCaption}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="영수증 맨 위에 찍히는 매장 이름과 전화번호입니다. 전화번호를 비우면 찍지 않습니다." />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox PlaceholderText="매장 이름" FontSize="16" MinHeight="44" MaxLength="30"
+                                    Text="{Binding StoreName, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.AutomationId="StoreNameBox" AutomationProperties.Name="매장 이름" />
+                        <ui:TextBox Grid.Column="2" PlaceholderText="전화번호" FontSize="16" MinHeight="44" MaxLength="20"
+                                    Text="{Binding StorePhone, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.AutomationId="StorePhoneBox" AutomationProperties.Name="매장 전화번호" />
+                        <Button Grid.Column="4" Style="{StaticResource PosButtonPrimary}" MinWidth="88" Content="저장"
+                                Command="{Binding SaveStoreInfoCommand}" AutomationProperties.Name="매장 정보 저장" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Business day -->
             <Border Style="{StaticResource PosCard}" Padding="24,20" Margin="0,0,0,16">
                 <!-- 선택지가 일곱 개라 설명 옆이 아니라 아래에 둔다(좁은 화면에서도 설명이 한두 줄로 읽힌다). -->

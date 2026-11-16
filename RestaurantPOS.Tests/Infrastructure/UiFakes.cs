@@ -161,6 +161,10 @@ namespace RestaurantPOS.Tests.Infrastructure
 
         public int ElapsedWarningMinutes { get; set; } = 30;
 
+        public string? StoreName { get; set; }
+
+        public string? StorePhone { get; set; }
+
         public int SaveCount { get; private set; }
 
         public void Save() => SaveCount++;

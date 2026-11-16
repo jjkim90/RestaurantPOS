@@ -50,9 +50,21 @@ namespace RestaurantPOS.WPF
                 Container.Resolve<IThemeService>().Apply(preferences.Theme);
 
                 // 시스템 설정에서 고른 출력 방식이 있으면 설정 파일(Printing:Mode)보다 우선한다.
+                var printService = Container.Resolve<IPrintService>();
                 if (preferences.PrintMode is { } printMode)
                 {
-                    Container.Resolve<IPrintService>().Mode = printMode;
+                    printService.Mode = printMode;
+                }
+
+                // 시스템 설정에서 정한 매장 정보를 영수증 머리에 쓴다.
+                if (!string.IsNullOrWhiteSpace(preferences.StoreName))
+                {
+                    printService.StoreName = preferences.StoreName;
+                }
+
+                if (preferences.StorePhone != null)
+                {
+                    printService.StorePhone = preferences.StorePhone;
                 }
                 
                 var mainWindow = Container.Resolve<MainWindow>();

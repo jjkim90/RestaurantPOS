@@ -41,13 +41,20 @@ namespace RestaurantPOS.Tests.Preferences
             Assert.Equal(5, preferences.BusinessDayCutoffHour);
             Assert.Equal(30, preferences.ElapsedWarningMinutes);
 
+            Assert.Null(preferences.StoreName);
+            Assert.Null(preferences.StorePhone);
+
             preferences.BusinessDayCutoffHour = 0;
             preferences.ElapsedWarningMinutes = 0;   // 0은 "끄기"라는 뜻이라 기본값으로 되돌아가면 안 된다
+            preferences.StoreName = "한옥마루";
+            preferences.StorePhone = string.Empty;    // 빈 문자열은 "전화번호를 찍지 않음"이라 null로 돌아가면 안 된다
             preferences.Save();
 
             var reloaded = UserPreferences.Create(path);
             Assert.Equal(0, reloaded.BusinessDayCutoffHour);
             Assert.Equal(0, reloaded.ElapsedWarningMinutes);
+            Assert.Equal("한옥마루", reloaded.StoreName);
+            Assert.Equal(string.Empty, reloaded.StorePhone);
         }
     }
 }

@@ -10,6 +10,12 @@ namespace RestaurantPOS.Core.Interfaces
         /// <summary>출력 방식(프린터·미리보기·끄기). 실행 중에 바꿀 수 있다.</summary>
         PrintMode Mode { get; set; }
 
+        /// <summary>영수증 머리에 찍는 매장 이름. 시스템 설정에서 바꾼다.</summary>
+        string StoreName { get; set; }
+
+        /// <summary>영수증 머리에 찍는 매장 전화번호. 비우면 찍지 않는다.</summary>
+        string StorePhone { get; set; }
+
         Task<bool> PrintReceiptAsync(OrderDTO order);
         Task<bool> PrintKitchenOrderAsync(OrderDTO order, IEnumerable<OrderDetailDTO> newItems);
 

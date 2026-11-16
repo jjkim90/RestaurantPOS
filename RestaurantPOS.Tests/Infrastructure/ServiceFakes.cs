@@ -13,6 +13,10 @@ namespace RestaurantPOS.Tests.Infrastructure
     {
         public PrintMode Mode { get; set; } = PrintMode.Preview;
 
+        public string StoreName { get; set; } = "맛있는 식당";
+
+        public string StorePhone { get; set; } = "02-1234-5678";
+
         public List<(OrderDTO Order, List<OrderDetailDTO> Items)> KitchenTickets { get; } = new();
 
         public List<OrderDTO> Receipts { get; } = new();

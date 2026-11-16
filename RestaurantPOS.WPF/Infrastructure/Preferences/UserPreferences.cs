@@ -24,6 +24,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
         /// </summary>
         int ElapsedWarningMinutes { get; set; }
 
+        /// <summary>영수증에 찍을 매장 이름. 정한 적이 없으면 null(예시 이름을 쓴다).</summary>
+        string? StoreName { get; set; }
+
+        /// <summary>영수증에 찍을 매장 전화번호. 정한 적이 없으면 null, 빈 문자열이면 찍지 않는다.</summary>
+        string? StorePhone { get; set; }
+
         void Save();
     }
 
@@ -75,6 +81,18 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             set => _data.ElapsedWarningMinutes = Math.Clamp(value, 0, 240);
         }
 
+        public string? StoreName
+        {
+            get => _data.StoreName;
+            set => _data.StoreName = value;
+        }
+
+        public string? StorePhone
+        {
+            get => _data.StorePhone;
+            set => _data.StorePhone = value;
+        }
+
         public void Save()
         {
             try
@@ -113,6 +131,10 @@ namespace RestaurantPOS.WPF.Infrastructure.Preferences
             public int? BusinessDayCutoffHour { get; set; }
 
             public int? ElapsedWarningMinutes { get; set; }
+
+            public string? StoreName { get; set; }
+
+            public string? StorePhone { get; set; }
         }
     }
 }

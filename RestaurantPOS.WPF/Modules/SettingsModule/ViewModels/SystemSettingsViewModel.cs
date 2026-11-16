@@ -23,6 +23,8 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
         private readonly IDemoDataService _demoDataService;
         private readonly IRegionManager _regionManager;
         private bool _isResetting;
+        private string _storeName;
+        private string _storePhone;
 
         public SystemSettingsViewModel(
             IThemeService themeService,
@@ -44,6 +46,9 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             _regionManager = regionManager;
             DatabaseDescription = $"{(database.IsSqlite ? "SQLite" : "SQL Server")} · {ShortenLocalAppData(database.Location)}";
             PaymentDescription = cardPayment.IsDemo ? "데모 결제 (실제 승인 없음)" : cardPayment.ProviderName;
+            _storeName = printService.StoreName;
+            _storePhone = printService.StorePhone;
+            SaveStoreInfoCommand = new DelegateCommand(SaveStoreInfo, CanSaveStoreInfo);
             SelectThemeCommand = new DelegateCommand<string>(OnSelectTheme);
             SelectPrintModeCommand = new DelegateCommand<string>(OnSelectPrintMode);
             ResetDemoDataCommand = new DelegateCommand(async () => await ResetDemoDataAsync(), () => !IsResetting);
@@ -75,6 +80,59 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
                     ? "경과 시간 색 알림을 껐습니다."
                     : $"경과 시간이 {value.WarningMinutes}분이면 주황, {value.WarningMinutes * 2}분이면 빨강으로 표시합니다.", ToastKind.Info);
             }
+        }
+
+        /// <summary>영수증 머리에 찍는 매장 이름.</summary>
+        public string StoreName
+        {
+            get => _storeName;
+            set
+            {
+                if (SetProperty(ref _storeName, value ?? string.Empty))
+                {
+                    SaveStoreInfoCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        /// <summary>영수증 머리에 찍는 전화번호. 비우면 찍지 않는다.</summary>
+        public string StorePhone
+        {
+            get => _storePhone;
+            set
+            {
+                if (SetProperty(ref _storePhone, value ?? string.Empty))
+                {
+                    SaveStoreInfoCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        public DelegateCommand SaveStoreInfoCommand { get; }
+
+        // 이름이 있고, 저장된 값과 달라졌을 때만 저장할 수 있다.
+        private bool CanSaveStoreInfo() =>
+            !string.IsNullOrWhiteSpace(StoreName) &&
+            (StoreName.Trim() != _printService.StoreName || StorePhone.Trim() != _printService.StorePhone);
+
+        private void SaveStoreInfo()
+        {
+            if (!CanSaveStoreInfo())
+            {
+                return;
+            }
+
+            var name = StoreName.Trim();
+            var phone = StorePhone.Trim();
+            _preferences.StoreName = name;
+            _preferences.StorePhone = phone;
+            _preferences.Save();
+            _printService.StoreName = name;
+            _printService.StorePhone = phone;
+            StoreName = name;
+            StorePhone = phone;
+            SaveStoreInfoCommand.RaiseCanExecuteChanged();
+            _toastService.Show("매장 정보를 저장했습니다. 다음 영수증부터 찍힙니다.", ToastKind.Success);
         }
 
         /// <summary>영업일 마감 시각으로 고를 수 있는 값(00:00~06:00).</summary>

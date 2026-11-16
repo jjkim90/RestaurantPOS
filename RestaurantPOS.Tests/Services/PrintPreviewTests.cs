@@ -74,6 +74,24 @@ namespace RestaurantPOS.Tests.Services
         });
 
         [Fact]
+        public void 영수증_머리에는_설정한_매장_이름과_전화번호가_찍히고_전화번호를_비우면_빠진다() => StaThread.Run(() =>
+        {
+            var preview = new RecordingPreview();
+            var service = new PrintService(preview: preview) { Mode = PrintMode.Preview };
+
+            service.PrintReceiptAsync(Order()).Wait();
+            Assert.Contains("맛있는 식당", preview.Shown[0].Text);
+            Assert.Contains("Tel: 02-1234-5678", preview.Shown[0].Text);
+
+            service.StoreName = "한옥마루";
+            service.StorePhone = "";
+            service.PrintReceiptAsync(Order()).Wait();
+            Assert.Contains("한옥마루", preview.Shown[1].Text);
+            Assert.DoesNotContain("맛있는 식당", preview.Shown[1].Text);
+            Assert.DoesNotContain("Tel:", preview.Shown[1].Text);
+        });
+
+        [Fact]
         public void 건네받은_주방_주문서는_보기를_눌러야_미리보기_창으로_열린다() => StaThread.Run(() =>
         {
             var dialogs = new FakeDialogService();
