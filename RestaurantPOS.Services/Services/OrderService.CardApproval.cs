@@ -26,7 +26,7 @@ public partial class OrderService
                 var payments = _unitOfWork.PaymentTransactionRepository.Query();
                 if (!await payments.AnyAsync(p => p.OrderId == orderId && p.PaymentTransactionId == retryOf &&
                     p.Status == "Cancelled" && p.SyncStatus == "Synced" && p.Amount == amount) ||
-                    await payments.AnyAsync(p => p.ReferenceTransactionId == retryOf && p.Status == "Completed"))
+                    await payments.AnyAsync(p => p.ReferenceTransactionId == retryOf))
                     throw new InvalidOperationException("재결제 가능한 거래인지 확인하세요.");
             }
             else

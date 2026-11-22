@@ -34,7 +34,8 @@ namespace RestaurantPOS.Core.DTOs
         };
 
         public bool CanCancel => Status == "Completed" && SyncStatus == "Synced";
-        public bool CanRetry => Status == "Cancelled" && SyncStatus == "Synced";
+        public bool HasReplacement { get; set; }
+        public bool CanRetry => !HasReplacement && Status == "Cancelled" && SyncStatus == "Synced";
         public bool NeedsSync => SyncStatus == "Failed";
     }
 }

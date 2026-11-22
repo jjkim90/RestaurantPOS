@@ -818,6 +818,13 @@ namespace RestaurantPOS.Services
             }
         }
 
+        public Task<bool> CanRetryPaymentAsync(int transactionId)
+        {
+            var payments = _unitOfWork.PaymentTransactionRepository.Query();
+            return payments.AnyAsync(p => p.PaymentTransactionId == transactionId && p.Status == "Cancelled" &&
+                p.SyncStatus == "Synced" && !payments.Any(r => r.ReferenceTransactionId == p.PaymentTransactionId));
+        }
+
         public async Task<PaymentTransactionDTO> RetryPaymentAsync(int cancelledTransactionId, string newPaymentMethod, string? paymentKey = null, string? transactionId = null)
         {
             await _unitOfWork.BeginTransactionAsync();
@@ -836,7 +843,7 @@ namespace RestaurantPOS.Services
                 await ConsumeApprovalAsync(cancelledTransaction.OrderId, cancelledTransactionId, paymentKey, cancelledTransaction.Amount);
                 // 이미 재결제된 건인지 확인
                 var existingRetry = await _unitOfWork.PaymentTransactionRepository.Query()
-                    .AnyAsync(pt => pt.ReferenceTransactionId == cancelledTransactionId && pt.Status == "Completed");
+                    .AnyAsync(pt => pt.ReferenceTransactionId == cancelledTransactionId && pt.SyncStatus != "Approving");
                 
                 if (existingRetry)
                     throw new InvalidOperationException("이미 재결제가 완료된 건입니다.");

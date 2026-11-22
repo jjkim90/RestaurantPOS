@@ -296,6 +296,10 @@ namespace RestaurantPOS.Services.Services
                 PaymentTransactions = order.PaymentTransactions.Select(x => x.ToDto()).ToList()
             };
 
+            var replaced = dto.PaymentTransactions.Where(p => p.ReferenceTransactionId.HasValue && p.SyncStatus != "Approving")
+                .Select(p => p.ReferenceTransactionId!.Value).ToHashSet();
+            foreach (var payment in dto.PaymentTransactions)
+                payment.HasReplacement = replaced.Contains(payment.PaymentTransactionId);
             return dto;
         }
     }

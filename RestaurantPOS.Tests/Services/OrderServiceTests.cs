@@ -597,6 +597,10 @@ namespace RestaurantPOS.Tests.Services
                 Assert.Equal(2, context.PaymentTransactions.Count());
             }
 
+            Assert.False(await CreateService().CanRetryPaymentAsync(paymentId));
+            using var readContext = new UnitOfWork(_database.CreateContext());
+            var history = await new PaymentHistoryService(readContext).GetPaymentHistoryDetailAsync(orderId);
+            Assert.False(history!.PaymentTransactions.Single(p => p.PaymentTransactionId == paymentId).CanRetry);
             // 같은 취소 건은 두 번 재결제할 수 없다.
             await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().RetryPaymentAsync(paymentId, "Cash"));
         }

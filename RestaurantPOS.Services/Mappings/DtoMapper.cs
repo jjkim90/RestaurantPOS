@@ -41,6 +41,7 @@ namespace RestaurantPOS.Services.Mappings
             return dto;
         }
 
+        [MapperIgnoreTarget(nameof(PaymentTransactionDTO.HasReplacement))]
         public static partial PaymentTransactionDTO ToDto(this PaymentTransaction source);
 
         // 메뉴

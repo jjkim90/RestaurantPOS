@@ -512,6 +512,12 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                     _toastService.Show("기존 카드 승인을 확인했습니다.");
                     return;
                 }
+                if (!await _orderService.CanRetryPaymentAsync(payment.PaymentTransactionId))
+                {
+                    await LoadPaymentHistoryAsync(order.OrderId, keepLoaded: true);
+                    _toastService.Show("이미 처리된 결제입니다.");
+                    return;
+                }
             }
             catch (Exception ex)
             {
