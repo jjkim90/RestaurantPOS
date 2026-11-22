@@ -190,10 +190,11 @@ namespace RestaurantPOS.WPF.Modules.TableModule.ViewModels
                     .ToListAsync();
 
                 var spaceTables = new Dictionary<int, List<TableViewModel>>();
+                var allTables = await _tableService.GetTablesBySpacesAsync(spaces.Select(s => s.SpaceId).ToArray());
+                var tablesBySpace = allTables.ToLookup(t => t.SpaceId);
                 foreach (var space in spaces)
                 {
-                    var tableDtos = await _tableService.GetTablesBySpaceAsync(space.SpaceId);
-                    spaceTables[space.SpaceId] = tableDtos
+                    spaceTables[space.SpaceId] = tablesBySpace[space.SpaceId]
                         .Select(dto => new TableViewModel(dto, () => _clock.Now, _preferences.ElapsedWarningMinutes))
                         .OrderBy(t => t.TableNumber)
                         .ToList();

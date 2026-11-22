@@ -16,6 +16,7 @@ namespace RestaurantPOS.Core.Interfaces
         Task<bool> CanDeleteSpaceAsync(int spaceId);
 
         // Table Management
+        Task<IEnumerable<TableDto>> GetTablesBySpacesAsync(int[] spaceIds);
         Task<IEnumerable<TableDto>> GetTablesBySpaceAsync(int spaceId);
         Task<TableDto> GetTableByIdAsync(int tableId);
         Task<TableDto> CreateTableAsync(CreateTableDto createTableDto);

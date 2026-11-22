@@ -183,57 +183,54 @@ namespace RestaurantPOS.Services
 
         #region Table Management
 
-        public async Task<IEnumerable<TableDto>> GetTablesBySpaceAsync(int spaceId)
+        public Task<IEnumerable<TableDto>> GetTablesBySpaceAsync(int spaceId) => GetTablesBySpacesAsync(new[] { spaceId });
+
+        public async Task<IEnumerable<TableDto>> GetTablesBySpacesAsync(int[] spaceIds)
         {
             var tables = await _unitOfWork.TableRepository.Query()
                 .AsNoTracking()
-                .Where(t => t.SpaceId == spaceId && !t.IsDeleted)
+                .Where(t => spaceIds.Contains(t.SpaceId) && !t.IsDeleted)
                 .OrderBy(t => t.TableNumber)
                 .ToListAsync();
             
+            var activeOrders = await _unitOfWork.OrderRepository.Query()
+                .IgnoreQueryFilters().AsNoTracking()
+                .Where(o => spaceIds.Contains(o.Table.SpaceId) && !o.Table.IsDeleted &&
+                    o.Table.TableStatus == TableStatus.Occupied && (o.Status == "Pending" || o.Status == "InProgress"))
+                .Include(o => o.OrderDetails).ThenInclude(d => d.MenuItem)
+                .OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.OrderId)
+                .ToListAsync();
+            var byTable = activeOrders.ToLookup(o => o.TableId);
             var tableDtos = new List<TableDto>();
             foreach (var table in tables)
             {
                 var tableDto = table.ToDto();
-                
-                // 현재 주문 정보 조회
-                if (table.TableStatus == TableStatus.Occupied)
+                var activeOrder = byTable[table.TableId].FirstOrDefault();
+                if (activeOrder != null)
                 {
-                    var activeOrder = await _unitOfWork.OrderRepository.Query()
-                        .AsNoTracking()
-                        .Include(o => o.OrderDetails)
-                        .ThenInclude(od => od.MenuItem)
-                        .Where(o => o.TableId == table.TableId && 
-                                 (o.Status == "Pending" || 
-                                  o.Status == "InProgress"))
-                        .FirstOrDefaultAsync();
-                    
-                    if (activeOrder != null)
-                    {
-                        tableDto.CurrentOrderId = activeOrder.OrderId;
-                        tableDto.CurrentOrderAmount = activeOrder.TotalAmount;
-                        tableDto.OccupiedSince = activeOrder.OrderDate;
+                    tableDto.CurrentOrderId = activeOrder.OrderId;
+                    tableDto.CurrentOrderAmount = activeOrder.TotalAmount;
+                    tableDto.OccupiedSince = activeOrder.OrderDate;
 
-                        // 마지막 주문 시각은 메뉴를 주방으로 보낸 시각 중 가장 늦은 값이다. 추가 주문을 보낼 때마다
-                        // 테이블 행을 고쳐 쓰지 않아도 되고, 취소한 메뉴는 세지 않는다.
-                        var lastSent = activeOrder.OrderDetails
-                            .Where(od => od.Status != OrderDetailStatus.Cancelled && od.ConfirmedAt != null)
-                            .Max(od => od.ConfirmedAt);
-                        tableDto.LastOrderAt = lastSent ?? activeOrder.OrderDate;
-                        
-                        // 주문 상세 정보 추가 (메뉴 미리보기용)
-                        // 취소한 메뉴는 카드 요약(메뉴 수, 대표 메뉴)에서 뺀다. 금액은 주문 합계가 이미 취소분을 뺀 값이다.
-                        tableDto.CurrentOrderDetails = activeOrder.OrderDetails
-                            .Where(od => od.Status != OrderDetailStatus.Cancelled)
-                            .Select(od => new Core.DTOs.OrderDetailDto
-                            {
-                                MenuItemName = od.MenuItem?.ItemName ?? "삭제된 메뉴",
-                                Quantity = od.Quantity,
-                                UnitPrice = od.UnitPrice,
-                                SubTotal = od.SubTotal
-                            })
-                            .ToList();
-                    }
+                    // 마지막 주문 시각은 메뉴를 주방으로 보낸 시각 중 가장 늦은 값이다. 추가 주문을 보낼 때마다
+                    // 테이블 행을 고쳐 쓰지 않아도 되고, 취소한 메뉴는 세지 않는다.
+                    var lastSent = activeOrder.OrderDetails
+                        .Where(od => od.Status != OrderDetailStatus.Cancelled && od.ConfirmedAt != null)
+                        .Max(od => od.ConfirmedAt);
+                    tableDto.LastOrderAt = lastSent ?? activeOrder.OrderDate;
+
+                    // 주문 상세 정보 추가 (메뉴 미리보기용)
+                    // 취소한 메뉴는 카드 요약(메뉴 수, 대표 메뉴)에서 뺀다. 금액은 주문 합계가 이미 취소분을 뺀 값이다.
+                    tableDto.CurrentOrderDetails = activeOrder.OrderDetails
+                        .Where(od => od.Status != OrderDetailStatus.Cancelled)
+                        .Select(od => new Core.DTOs.OrderDetailDto
+                        {
+                            MenuItemName = od.SoldItemName ?? od.MenuItem?.ItemName ?? "삭제된 메뉴",
+                            Quantity = od.Quantity,
+                            UnitPrice = od.UnitPrice,
+                            SubTotal = od.SubTotal
+                        })
+                        .ToList();
                 }
                 
                 tableDtos.Add(tableDto);
