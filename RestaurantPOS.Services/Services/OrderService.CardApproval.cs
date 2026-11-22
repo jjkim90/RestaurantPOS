@@ -45,13 +45,14 @@ public partial class OrderService
         });
 
     // 승인 확인용 행은 실제 결제와 같은 트랜잭션에서 소비한다. 저장 실패 시 다음 조회에 남는다.
-    private async Task ConsumeApprovalAsync(int orderId, int? retryOf, string? key, decimal amount)
+    private async Task<string?> ConsumeApprovalAsync(int orderId, int? retryOf, string method, string? key, decimal amount)
     {
         var pending = await PendingApprovals(orderId).SingleOrDefaultAsync();
-        if (pending == null) return;
-        if (key != pending.PaymentKey || retryOf != pending.ReferenceTransactionId || amount != pending.Amount)
+        if (pending == null) return PaymentTransaction.CardProvider(method, key);
+        if (method != "Card" || key != pending.PaymentKey || retryOf != pending.ReferenceTransactionId || amount != pending.Amount)
             throw new InvalidOperationException("먼저 진행 중인 카드 승인 결과를 확인하세요.");
         _unitOfWork.PaymentTransactionRepository.Remove(pending);
+        return pending.Provider;
     }
 
     public async Task<bool> RecoverCardApprovalAsync(int orderId)
@@ -70,10 +71,12 @@ public partial class OrderService
         }
         if (result.Status != "DONE")
             throw new InvalidOperationException("카드 승인이 아직 확정되지 않았습니다. 잠시 뒤 다시 확인하세요.");
+        var approvedAt = result.ApprovedAt ?? pending.PaymentDate;
+        if (approvedAt.Kind == DateTimeKind.Utc) approvedAt = approvedAt.ToLocalTime();
         if (pending.ReferenceTransactionId is int original)
-            await RetryPaymentAsync(original, "Card", pending.PaymentKey, result.LastTransactionKey);
+            await CompleteRetryAsync(original, "Card", pending.PaymentKey, result.LastTransactionKey, approvedAt);
         else
-            await ProcessPaymentAsync(orderId, "Card", pending.PaymentKey, result.LastTransactionKey);
+            await CompletePaymentAsync(orderId, "Card", pending.PaymentKey, result.LastTransactionKey, approvedAt);
         return true;
     }
 }

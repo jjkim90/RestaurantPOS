@@ -82,6 +82,8 @@ namespace RestaurantPOS.Tests.Services
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.ProcessPaymentAsync(id, "Cash"));
             Assert.True(await service.RecoverCardApprovalAsync(id));
             Assert.False(await service.RecoverCardApprovalAsync(id));
+            var recorded = await service.ProcessPaymentAsync(id, "Card", "gateway-key", "tx");
+            Assert.Single(recorded.PaymentTransactions!);
             using var db = _database.CreateContext();
             Assert.Equal("Completed", Assert.Single(db.PaymentTransactions).Status);
         }

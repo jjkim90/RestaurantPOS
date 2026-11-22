@@ -102,12 +102,16 @@ namespace RestaurantPOS.Services
             }
         }
 
-        public async Task<OrderDTO> ProcessPaymentAsync(int orderId, string paymentMethod, string? paymentKey = null, string? transactionId = null)
+        public Task<OrderDTO> ProcessPaymentAsync(int orderId, string paymentMethod, string? paymentKey = null, string? transactionId = null) =>
+            CompletePaymentAsync(orderId, paymentMethod, paymentKey, transactionId, DateTime.Now);
+
+        private async Task<OrderDTO> CompletePaymentAsync(int orderId, string paymentMethod, string? paymentKey, string? transactionId, DateTime paidAt)
         {
             await _unitOfWork.BeginTransactionAsync();
             
             try
             {
+                _unitOfWork.ClearChangeTracker();
                 Log.Information("주문 결제 DB 반영 시작 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}",
                     orderId, paymentMethod);
 
@@ -115,7 +119,14 @@ namespace RestaurantPOS.Services
                 if (order == null)
                     throw new InvalidOperationException("주문을 찾을 수 없습니다.");
 
-                await ConsumeApprovalAsync(orderId, null, paymentKey, order.TotalAmount);
+                if (paymentKey != null && await _unitOfWork.PaymentTransactionRepository.Query().AnyAsync(p =>
+                    p.OrderId == orderId && p.PaymentKey == paymentKey && p.ReferenceTransactionId == null && p.Status == "Completed"))
+                {
+                    var recorded = await ReadPaidOrderAsync(orderId);
+                    await _unitOfWork.CommitTransactionAsync();
+                    return recorded;
+                }
+                var provider = await ConsumeApprovalAsync(orderId, null, paymentMethod, paymentKey, order.TotalAmount);
                 EnsureOpen(order);
 
                 // PaymentTransaction 생성
@@ -123,13 +134,13 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = orderId,
                     PaymentMethod = paymentMethod,
-                    Provider = PaymentTransaction.CardProvider(paymentMethod, paymentKey),
+                    Provider = provider,
                     Amount = order.TotalAmount,
                     PaymentKey = paymentKey,
                     TransactionId = transactionId,
                     Status = "Completed",
                     SyncStatus = "Synced",
-                    PaymentDate = DateTime.Now,
+                    PaymentDate = paidAt,
                     CreatedAt = DateTime.Now
                 };
                 
@@ -137,7 +148,7 @@ namespace RestaurantPOS.Services
 
                 // Order 업데이트
                 order.PaymentMethod = paymentMethod;
-                order.PaymentDate = DateTime.Now;
+                order.PaymentDate = paidAt;
                 order.PaymentKey = paymentKey;
                 order.TransactionId = transactionId;
                 order.Status = "Completed";
@@ -159,17 +170,7 @@ namespace RestaurantPOS.Services
 
                 Log.Information("주문 결제 DB 반영 완료 - OrderId: {OrderId}", orderId);
 
-                // 업데이트된 주문 다시 조회
-                var updatedOrder = await _unitOfWork.OrderRepository.Query()
-                    .Include(o => o.Table)
-                    .Include(o => o.OrderDetails)
-                    .ThenInclude(od => od.MenuItem)
-                .IgnoreQueryFilters()
-                    .Include(o => o.PaymentTransactions)
-                    .FirstOrDefaultAsync(o => o.OrderId == orderId)
-                    ?? throw new InvalidOperationException("결제한 주문을 찾을 수 없습니다.");
-
-                return updatedOrder.ToDto();
+                return await ReadPaidOrderAsync(orderId);
             }
             catch (Exception ex)
             {
@@ -178,6 +179,16 @@ namespace RestaurantPOS.Services
                     orderId, paymentMethod);
                 throw;
             }
+        }
+
+        private async Task<OrderDTO> ReadPaidOrderAsync(int orderId)
+        {
+            var order = await _unitOfWork.OrderRepository.Query().IgnoreQueryFilters().AsNoTracking()
+                .Include(o => o.Table)
+                .Include(o => o.OrderDetails).ThenInclude(d => d.MenuItem)
+                .Include(o => o.PaymentTransactions)
+                .SingleAsync(o => o.OrderId == orderId);
+            return order.ToDto();
         }
 
         public Task<string> GenerateOrderNumberAsync() => RunAtomicAsync(async () =>
@@ -844,22 +855,36 @@ namespace RestaurantPOS.Services
                 p.SyncStatus == "Synced" && !payments.Any(r => r.ReferenceTransactionId == p.PaymentTransactionId));
         }
 
-        public async Task<PaymentTransactionDTO> RetryPaymentAsync(int cancelledTransactionId, string newPaymentMethod, string? paymentKey = null, string? transactionId = null)
+        public Task<PaymentTransactionDTO> RetryPaymentAsync(int cancelledTransactionId, string newPaymentMethod, string? paymentKey = null, string? transactionId = null) =>
+            CompleteRetryAsync(cancelledTransactionId, newPaymentMethod, paymentKey, transactionId, DateTime.Now);
+
+        private async Task<PaymentTransactionDTO> CompleteRetryAsync(int cancelledTransactionId, string newPaymentMethod, string? paymentKey, string? transactionId, DateTime paidAt)
         {
             await _unitOfWork.BeginTransactionAsync();
             
             try
             {
+                _unitOfWork.ClearChangeTracker();
+                if (paymentKey != null)
+                {
+                    var recorded = await _unitOfWork.PaymentTransactionRepository.Query().AsNoTracking().FirstOrDefaultAsync(p =>
+                        p.ReferenceTransactionId == cancelledTransactionId && p.PaymentKey == paymentKey && p.Status == "Completed");
+                    if (recorded != null)
+                    {
+                        await _unitOfWork.CommitTransactionAsync();
+                        return recorded.ToDto();
+                    }
+                }
                 // 취소된 트랜잭션 조회
                 var cancelledTransaction = await _unitOfWork.PaymentTransactionRepository.GetByIdAsync(cancelledTransactionId);
                 if (cancelledTransaction == null)
                     throw new InvalidOperationException($"결제 내역 {cancelledTransactionId}을(를) 찾을 수 없습니다.");
 
                 // 취소된 결제인지 확인
-                if (cancelledTransaction.Status != "Cancelled")
+                if (cancelledTransaction.Status != "Cancelled" || cancelledTransaction.SyncStatus != "Synced")
                     throw new InvalidOperationException("취소된 결제만 재결제할 수 있습니다.");
 
-                await ConsumeApprovalAsync(cancelledTransaction.OrderId, cancelledTransactionId, paymentKey, cancelledTransaction.Amount);
+                var provider = await ConsumeApprovalAsync(cancelledTransaction.OrderId, cancelledTransactionId, newPaymentMethod, paymentKey, cancelledTransaction.Amount);
                 // 이미 재결제된 건인지 확인
                 var existingRetry = await _unitOfWork.PaymentTransactionRepository.Query()
                     .AnyAsync(pt => pt.ReferenceTransactionId == cancelledTransactionId && pt.SyncStatus != "Approving");
@@ -872,13 +897,13 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = cancelledTransaction.OrderId,
                     PaymentMethod = newPaymentMethod,
-                    Provider = PaymentTransaction.CardProvider(newPaymentMethod, paymentKey),
+                    Provider = provider,
                     Amount = cancelledTransaction.Amount,
                     PaymentKey = paymentKey,
                     TransactionId = transactionId,
                     Status = "Completed",
                     SyncStatus = "Synced",
-                    PaymentDate = DateTime.Now,
+                    PaymentDate = paidAt,
                     ReferenceTransactionId = cancelledTransactionId, // 원래 취소 건 참조
                     CreatedAt = DateTime.Now
                 };
