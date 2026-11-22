@@ -28,7 +28,7 @@ namespace RestaurantPOS.Services.Services
             var totalCount = await query.CountAsync();
 
             // 페이징. 결제 시각이 같은 주문의 순서가 쪽마다 달라지지 않게 주문 ID로 한 번 더 정렬한다.
-            var items = await query
+            var items = await query.IgnoreQueryFilters()
                 .Include(o => o.OrderDetails)
                     .ThenInclude(od => od.MenuItem)
                 .Include(o => o.PaymentTransactions)
@@ -132,7 +132,7 @@ namespace RestaurantPOS.Services.Services
 
         public async Task<PaymentHistoryDTO?> GetPaymentHistoryDetailAsync(int orderId)
         {
-            var order = await _unitOfWork.OrderRepository.Query()
+            var order = await _unitOfWork.OrderRepository.Query().IgnoreQueryFilters().AsNoTracking()
                 .Include(o => o.OrderDetails)
                     .ThenInclude(od => od.MenuItem)
                 .Include(o => o.PaymentTransactions)

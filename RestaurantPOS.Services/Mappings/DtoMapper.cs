@@ -37,7 +37,7 @@ namespace RestaurantPOS.Services.Mappings
         public static OrderDetailDTO ToDto(this OrderDetail source)
         {
             var dto = MapOrderDetail(source);
-            dto.MenuItemName = source.MenuItem?.ItemName ?? string.Empty;
+            dto.MenuItemName = source.SoldItemName ?? source.MenuItem?.ItemName ?? string.Empty;
             return dto;
         }
 

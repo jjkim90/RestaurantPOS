@@ -316,6 +316,7 @@ namespace RestaurantPOS.Data.Seeders
                 order.OrderDetails.Add(new OrderDetail
                 {
                     MenuItemId = menuItem.MenuItemId,
+                    SoldItemName = menuItem.ItemName,
                     Quantity = quantity,
                     UnitPrice = menuItem.Price,
                     SubTotal = menuItem.Price * quantity,

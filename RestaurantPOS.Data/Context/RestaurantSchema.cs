@@ -20,6 +20,25 @@ public static class RestaurantSchema
             await context.Database.ExecuteSqlRawAsync(
                 "IF COL_LENGTH('PaymentTransactions', 'Provider') IS NULL ALTER TABLE PaymentTransactions ADD Provider nvarchar(20) NULL");
         }
+        bool upgradeNames;
+        if (context.Database.IsSqlite())
+        {
+            var names = await context.Database.SqlQueryRaw<string>(
+                "SELECT name AS Value FROM pragma_table_info('OrderDetails')").ToListAsync();
+            upgradeNames = !names.Contains("SoldItemName");
+            if (upgradeNames)
+                await context.Database.ExecuteSqlRawAsync("ALTER TABLE OrderDetails ADD SoldItemName TEXT NULL");
+        }
+        else
+        {
+            upgradeNames = await context.Database.SqlQueryRaw<int>(
+                "SELECT CASE WHEN COL_LENGTH('OrderDetails','SoldItemName') IS NULL THEN 1 ELSE 0 END AS Value").SingleAsync() == 1;
+            if (upgradeNames)
+                await context.Database.ExecuteSqlRawAsync("ALTER TABLE OrderDetails ADD SoldItemName nvarchar(100) NULL");
+        }
+        if (upgradeNames)
+            await context.Database.ExecuteSqlRawAsync(
+                "UPDATE OrderDetails SET SoldItemName = (SELECT ItemName FROM MenuItems WHERE MenuItems.MenuItemId = OrderDetails.MenuItemId)");
         await transaction.CommitAsync();
     }
 }

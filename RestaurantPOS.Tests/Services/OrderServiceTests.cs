@@ -116,6 +116,24 @@ namespace RestaurantPOS.Tests.Services
             Assert.Single(_printer.KitchenTickets);
         }
 
+        [Fact]
+        public async Task 메뉴를_개명하고_삭제해도_과거_영수증의_판매명이_남는다()
+        {
+            var id = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+            await CreateService().ProcessPaymentAsync(id, "Cash");
+            using var db = _database.CreateContext();
+            var menu = db.MenuItems.Single(m => m.MenuItemId == _store.Kimchi.MenuItemId);
+            menu.ItemName = "새 이름";
+            menu.IsDeleted = true;
+            await db.SaveChangesAsync();
+            using var work = new UnitOfWork(_database.CreateContext());
+            var history = new PaymentHistoryService(work);
+            var (rows, _) = await history.GetPaymentHistoryAsync(new PaymentHistoryFilterDTO());
+            Assert.Equal("김치찌개", Assert.Single(Assert.Single(rows).OrderDetails).MenuItemName);
+            var detail = await history.GetPaymentHistoryDetailAsync(id);
+            Assert.Equal(8000m, Assert.Single(detail!.OrderDetails).SubTotal);
+        }
+
         private List<OrderDetail> DetailsOf(int orderId)
         {
             using var context = _database.CreateContext();

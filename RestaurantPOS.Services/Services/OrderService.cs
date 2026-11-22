@@ -51,6 +51,8 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = order.OrderId,
                     MenuItemId = item.MenuItemId,
+                    SoldItemName = string.IsNullOrWhiteSpace(item.MenuItemName)
+                        ? (await _unitOfWork.MenuItemRepository.GetByIdAsync(item.MenuItemId))?.ItemName : item.MenuItemName,
                     Quantity = item.Quantity,
                     UnitPrice = item.UnitPrice,
                     SubTotal = item.SubTotal,
@@ -66,6 +68,7 @@ namespace RestaurantPOS.Services
                 .Include(o => o.Table)
                 .Include(o => o.OrderDetails)
                 .ThenInclude(od => od.MenuItem)
+                .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(o => o.OrderId == order.OrderId)
                 ?? throw new InvalidOperationException("생성한 주문을 찾을 수 없습니다.");
 
@@ -78,6 +81,7 @@ namespace RestaurantPOS.Services
                 .Include(o => o.Table)
                 .Include(o => o.OrderDetails)
                 .ThenInclude(od => od.MenuItem)
+                .IgnoreQueryFilters()
                 .Where(o => o.TableId == tableId && (o.Status == "Pending" || o.Status == "InProgress"))
                 .OrderByDescending(o => o.OrderDate)  // 가장 최근 주문을 가져오도록 정렬
                 .FirstOrDefaultAsync();
@@ -159,6 +163,7 @@ namespace RestaurantPOS.Services
                     .Include(o => o.Table)
                     .Include(o => o.OrderDetails)
                     .ThenInclude(od => od.MenuItem)
+                .IgnoreQueryFilters()
                     .Include(o => o.PaymentTransactions)
                     .FirstOrDefaultAsync(o => o.OrderId == orderId)
                     ?? throw new InvalidOperationException("결제한 주문을 찾을 수 없습니다.");
@@ -242,6 +247,8 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = orderId,
                     MenuItemId = item.MenuItemId,
+                    SoldItemName = string.IsNullOrWhiteSpace(item.MenuItemName)
+                        ? (await _unitOfWork.MenuItemRepository.GetByIdAsync(item.MenuItemId))?.ItemName : item.MenuItemName,
                     Quantity = item.Quantity,
                     UnitPrice = item.UnitPrice,
                     SubTotal = item.SubTotal,
@@ -358,6 +365,7 @@ namespace RestaurantPOS.Services
                     {
                         OrderId = detail.OrderId,
                         MenuItemId = detail.MenuItemId,
+                        SoldItemName = detail.SoldItemName,
                         Quantity = quantity,
                         UnitPrice = detail.UnitPrice,
                         SubTotal = detail.UnitPrice * quantity,
@@ -587,6 +595,7 @@ namespace RestaurantPOS.Services
             // Pending 상태의 항목들을 먼저 조회 (주방 출력용)
             var pendingDetails = await _unitOfWork.OrderDetailRepository.Query()
                 .Include(od => od.MenuItem)
+                .IgnoreQueryFilters()
                 .Where(od => od.OrderId == orderId && od.Status == OrderDetailStatus.Pending)
                 .ToListAsync();
 
