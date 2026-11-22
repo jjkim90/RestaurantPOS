@@ -109,7 +109,6 @@
         async function initializePayment(data) {
             try {
                 console.log('=== Payment initialization started ===');
-                console.log('Received data:', JSON.stringify(data, null, 2));
                 
                 // TossPayments 객체 존재 확인
                 if (typeof TossPayments === 'undefined') {
@@ -122,8 +121,6 @@
                 if (!data.clientKey) {
                     throw new Error('클라이언트 키가 제공되지 않았습니다.');
                 }
-                
-                console.log('Client Key:', data.clientKey.substring(0, 10) + '...');
                 
                 // 토스페이먼츠 SDK 초기화
                 try {
@@ -186,10 +183,7 @@
                     windowTarget: 'self',
                     flowMode: paymentRequest.FlowMode || 'DEFAULT'
                 };
-                
-                console.log('Payment options:', JSON.stringify(paymentOptions, null, 2));
                 console.log('Window location origin:', window.location.origin);
-                console.log('TossPayments instance:', tossPayments);
                 
                 // SDK 메서드 존재 확인
                 if (!tossPayments || typeof tossPayments.requestPayment !== 'function') {

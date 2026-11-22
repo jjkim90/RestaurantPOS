@@ -112,8 +112,7 @@ namespace RestaurantPOS.WPF.Controls
         public async Task InitializePayment(PaymentRequestDto paymentRequest, string clientKey)
         {
             System.Diagnostics.Debug.WriteLine("PaymentWebView.InitializePayment 시작");
-            Log.Information("PaymentWebView InitializePayment 시작 - OrderId: {OrderId}, Amount: {Amount}, ClientKeyPrefix: {ClientKeyPrefix}",
-                paymentRequest?.OrderId, paymentRequest?.Amount, string.IsNullOrEmpty(clientKey) ? "(empty)" : clientKey.Substring(0, Math.Min(12, clientKey.Length)));
+            Log.Information("PaymentWebView InitializePayment 시작 - OrderId: {OrderId}, Amount: {Amount}", paymentRequest?.OrderId, paymentRequest?.Amount);
             _paymentRequest = paymentRequest;
             _clientKey = clientKey;
 
@@ -176,10 +175,8 @@ namespace RestaurantPOS.WPF.Controls
                     };
 
                     var json = JsonConvert.SerializeObject(paymentData);
-                    System.Diagnostics.Debug.WriteLine($"전달할 데이터: {json}");
                     
                     var script = $"initializePayment({json})";
-                    System.Diagnostics.Debug.WriteLine($"실행할 스크립트: {script.Substring(0, Math.Min(200, script.Length))}...");
                     
                     await PaymentWebView2.CoreWebView2.ExecuteScriptAsync(script);
                     
@@ -203,8 +200,6 @@ namespace RestaurantPOS.WPF.Controls
 
         private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
         {
-            System.Diagnostics.Debug.WriteLine($"Navigation starting to: {e.Uri}");
-            Log.Information("PaymentWebView NavigationStarting - Uri: {Uri}", e.Uri);
             
             // 결제 완료/실패 URL 체크
             try
@@ -266,7 +261,6 @@ namespace RestaurantPOS.WPF.Controls
             try
             {
                 var message = e.TryGetWebMessageAsString();
-                Log.Information("PaymentWebView WebMessageReceived: {Message}", message);
                 dynamic? data = JsonConvert.DeserializeObject(message);
                 if (data == null)
                 {

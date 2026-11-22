@@ -857,8 +857,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 }
 
                 IsBusy = true;
-                Log.Information("결제 완료 - OrderId: {OrderId}, Method: {Method}, PaymentKey: {PaymentKey}, TransactionId: {TransactionId}",
-                    _currentOrderId, outcome.Method, outcome.PaymentKey, outcome.TransactionId);
+                Log.Information("결제 완료 - OrderId: {OrderId}, Method: {Method}",
+                    _currentOrderId, outcome.Method);
 
                 OrderDTO completedOrder;
                 await _dbSemaphore.WaitAsync();

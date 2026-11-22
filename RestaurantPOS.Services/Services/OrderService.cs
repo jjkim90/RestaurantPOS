@@ -103,8 +103,8 @@ namespace RestaurantPOS.Services
             
             try
             {
-                Log.Information("주문 결제 DB 반영 시작 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}, PaymentKey: {PaymentKey}, TransactionId: {TransactionId}",
-                    orderId, paymentMethod, paymentKey, transactionId);
+                Log.Information("주문 결제 DB 반영 시작 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}",
+                    orderId, paymentMethod);
 
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId);
                 if (order == null)
@@ -165,8 +165,8 @@ namespace RestaurantPOS.Services
             catch (Exception ex)
             {
                 await _unitOfWork.RollbackTransactionAsync();
-                Log.Error(ex, "주문 결제 DB 반영 실패 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}, PaymentKey: {PaymentKey}, TransactionId: {TransactionId}",
-                    orderId, paymentMethod, paymentKey, transactionId);
+                Log.Error(ex, "주문 결제 DB 반영 실패 - OrderId: {OrderId}, PaymentMethod: {PaymentMethod}",
+                    orderId, paymentMethod);
                 throw;
             }
         }
