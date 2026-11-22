@@ -39,6 +39,9 @@ public static class RestaurantSchema
         if (upgradeNames)
             await context.Database.ExecuteSqlRawAsync(
                 "UPDATE OrderDetails SET SoldItemName = (SELECT ItemName FROM MenuItems WHERE MenuItems.MenuItemId = OrderDetails.MenuItemId)");
+        await context.Database.ExecuteSqlRawAsync(context.Database.IsSqlite()
+            ? "CREATE TABLE IF NOT EXISTS DailyOrderSequences (Day INTEGER PRIMARY KEY, LastNumber INTEGER NOT NULL)"
+            : "IF OBJECT_ID('DailyOrderSequences','U') IS NULL CREATE TABLE DailyOrderSequences (Day int PRIMARY KEY, LastNumber int NOT NULL)");
         await transaction.CommitAsync();
     }
 }

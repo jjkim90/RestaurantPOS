@@ -25,9 +25,10 @@ namespace RestaurantPOS.Services
             _tossPaymentsService = tossPaymentsService;
         }
 
-        public async Task<OrderDTO> CreateOrderAsync(int tableId, OrderItemDTO[] orderItems)
+        public Task<OrderDTO> CreateOrderAsync(int tableId, OrderItemDTO[] orderItems) => RunAtomicAsync(async () =>
         {
-            var orderNumber = await GenerateOrderNumberAsync();
+            await _unitOfWork.LockOrderCreationAsync();
+            var orderNumber = await _unitOfWork.ReserveOrderNumberAsync(DateTime.Now);
             
             var order = new Order
             {
@@ -73,7 +74,7 @@ namespace RestaurantPOS.Services
                 ?? throw new InvalidOperationException("생성한 주문을 찾을 수 없습니다.");
 
             return createdOrder.ToDto();
-        }
+        });
 
         public async Task<OrderDTO?> GetActiveOrderByTableIdAsync(int tableId)
         {
@@ -179,33 +180,20 @@ namespace RestaurantPOS.Services
             }
         }
 
-        public async Task<string> GenerateOrderNumberAsync()
+        public Task<string> GenerateOrderNumberAsync() => RunAtomicAsync(async () =>
         {
-            var today = DateTime.Now.ToString("yyyyMMdd");
-            
-            // 오늘 날짜의 마지막 주문 번호 조회
-            var lastOrder = await _unitOfWork.OrderRepository
-                .FindAsync(o => o.OrderNumber.StartsWith(today));
-            
-            var lastOrderNumber = lastOrder
-                .OrderByDescending(o => o.OrderNumber)
-                .FirstOrDefault()?.OrderNumber;
-
-            int nextNumber = 1;
-            if (!string.IsNullOrEmpty(lastOrderNumber))
-            {
-                var lastNumberPart = lastOrderNumber.Substring(9); // YYYYMMDD- 이후 부분
-                if (int.TryParse(lastNumberPart, out int lastNum))
-                {
-                    nextNumber = lastNum + 1;
-                }
-            }
-
-            return $"{today}-{nextNumber:D3}";
-        }
+            await _unitOfWork.LockOrderCreationAsync();
+            return await _unitOfWork.ReserveOrderNumberAsync(DateTime.Now);
+        });
 
         // 새로운 메서드 구현
-        public async Task<OrderDTO> GetOrCreateActiveOrderAsync(int tableId)
+        public Task<OrderDTO> GetOrCreateActiveOrderAsync(int tableId) => RunAtomicAsync(async () =>
+        {
+            await _unitOfWork.LockOrderCreationAsync();
+            return await GetOrCreateInTransactionAsync(tableId);
+        });
+
+        private async Task<OrderDTO> GetOrCreateInTransactionAsync(int tableId)
         {
             // 기존 활성 주문 조회
             var activeOrder = await GetActiveOrderByTableIdAsync(tableId);
@@ -215,7 +203,7 @@ namespace RestaurantPOS.Services
             }
 
             // 활성 주문이 없으면 새로 생성
-            var orderNumber = await GenerateOrderNumberAsync();
+            var orderNumber = await _unitOfWork.ReserveOrderNumberAsync(DateTime.Now);
             var order = new Order
             {
                 TableId = tableId,
@@ -564,12 +552,13 @@ namespace RestaurantPOS.Services
             if (items.Count == 0) throw new ArgumentException("전송할 메뉴가 없습니다.", nameof(items));
             var saved = await RunAtomicAsync(async () =>
             {
+                await _unitOfWork.LockOrderCreationAsync();
                 _unitOfWork.ClearChangeTracker();
                 var table = await _unitOfWork.TableRepository.GetByIdAsync(tableId)
                     ?? throw new InvalidOperationException("테이블을 찾을 수 없습니다.");
                 if (table.IsDeleted || table.TableStatus is not (TableStatus.Available or TableStatus.Occupied))
                     throw new InvalidOperationException("주문할 수 없는 테이블입니다.");
-                var current = await GetOrCreateActiveOrderAsync(tableId);
+                var current = await GetOrCreateInTransactionAsync(tableId);
                 if (orderId != 0 && orderId != current.OrderId)
                     throw new InvalidOperationException("테이블 주문이 변경되었습니다. 다시 열어 주세요.");
                 await AddOrderItemsAsync(current.OrderId, items);

@@ -44,6 +44,7 @@ namespace RestaurantPOS.Data.Seeders
             await _context.PaymentTransactions.ExecuteDeleteAsync();
             await _context.OrderDetails.ExecuteDeleteAsync();
             await _context.Orders.ExecuteDeleteAsync();
+            await _context.DailyOrderSequences.ExecuteDeleteAsync();
             await _context.MenuItems.IgnoreQueryFilters().ExecuteDeleteAsync();
             await _context.Categories.IgnoreQueryFilters().ExecuteDeleteAsync();
             await _context.Tables.IgnoreQueryFilters().ExecuteDeleteAsync();

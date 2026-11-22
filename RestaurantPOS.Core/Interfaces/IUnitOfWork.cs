@@ -17,6 +17,8 @@ namespace RestaurantPOS.Core.Interfaces
         
         Task<int> SaveChangesAsync();
         Task BeginTransactionAsync();
+        Task LockOrderCreationAsync();
+        Task<string> ReserveOrderNumberAsync(DateTime date);
         Task CommitTransactionAsync();
         Task RollbackTransactionAsync();
         void ClearChangeTracker();

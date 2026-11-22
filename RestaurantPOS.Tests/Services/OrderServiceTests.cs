@@ -134,6 +134,38 @@ namespace RestaurantPOS.Tests.Services
             Assert.Equal(8000m, Assert.Single(detail!.OrderDetails).SubTotal);
         }
 
+        [Fact]
+        public async Task 기존_999번_이후_두_연결이_동시에_서로_다른_번호를_발급한다()
+        {
+            var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
+            var options = new DbContextOptionsBuilder<RestaurantPOS.Data.Context.RestaurantContext>()
+                .UseSqlite($"Data Source={file};Pooling=False").Options;
+            try
+            {
+                using var db = new RestaurantPOS.Data.Context.RestaurantContext(options);
+                await db.Database.EnsureCreatedAsync();
+                var store = TestStore.Create(db);
+                var date = DateTime.Now;
+                var prefix = date.ToString("yyyyMMdd") + "-";
+                db.Add(TestStore.PaidOrder(store.Table1, prefix + "999", date, 1000, "Cash"));
+                await db.SaveChangesAsync();
+                using var gate = new System.Threading.Barrier(2);
+                Task<string> Create(int tableId) => Task.Run(async () =>
+                {
+                    using var work = new UnitOfWork(new RestaurantPOS.Data.Context.RestaurantContext(options));
+                    gate.SignalAndWait(TimeSpan.FromSeconds(10));
+                    var created = await new OrderService(work, _printer).GetOrCreateActiveOrderAsync(tableId);
+                    return created.OrderNumber;
+                });
+                var numbers = await Task.WhenAll(Create(store.Table1.TableId), Create(store.Table2.TableId));
+                Assert.Equal(new[] { prefix + "1000", prefix + "1001" }, numbers.Order());
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
         private List<OrderDetail> DetailsOf(int orderId)
         {
             using var context = _database.CreateContext();

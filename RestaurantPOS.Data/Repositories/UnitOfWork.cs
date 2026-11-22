@@ -52,6 +52,38 @@ namespace RestaurantPOS.Data.Repositories
             _transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         }
 
+        // SQLite starts an immediate write transaction. SQL Server needs a common lock before
+        // reading the active order or importing the first counter for the day.
+        public async Task LockOrderCreationAsync()
+        {
+            if (_transaction == null) throw new InvalidOperationException("주문 생성 트랜잭션이 필요합니다.");
+            if (_context.Database.IsSqlServer())
+                await _context.Database.ExecuteSqlRawAsync(
+                    "DECLARE @result int; EXEC @result = sp_getapplock @Resource='RestaurantPOS.OrderCreation', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000; IF @result < 0 THROW 50001, 'Order creation lock unavailable', 1;");
+        }
+
+        public async Task<string> ReserveOrderNumberAsync(DateTime date)
+        {
+            var prefix = date.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "-";
+            var day = date.Year * 10000 + date.Month * 100 + date.Day;
+            var sequence = _context.DailyOrderSequences.Where(s => s.Day == day);
+            int next;
+            if (await sequence.ExecuteUpdateAsync(set => set.SetProperty(s => s.LastNumber, s => s.LastNumber + 1)) == 1)
+            {
+                next = await sequence.Select(s => s.LastNumber).SingleAsync();
+            }
+            else
+            {
+                var numbers = await _context.Orders.Where(o => o.OrderNumber.StartsWith(prefix))
+                    .Select(o => o.OrderNumber).ToListAsync();
+                next = checked(numbers.Select(n => int.TryParse(n.AsSpan(prefix.Length), out var value) ? value : 0)
+                    .DefaultIfEmpty(0).Max() + 1);
+                _context.DailyOrderSequences.Add(new DailyOrderSequence { Day = day, LastNumber = next });
+                await _context.SaveChangesAsync();
+            }
+            return $"{prefix}{next:D3}";
+        }
+
         public async Task CommitTransactionAsync()
         {
             if (_transaction != null)

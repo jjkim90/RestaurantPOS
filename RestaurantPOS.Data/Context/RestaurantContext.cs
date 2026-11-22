@@ -10,6 +10,7 @@ namespace RestaurantPOS.Data.Context
         {
         }
 
+        public DbSet<DailyOrderSequence> DailyOrderSequences => Set<DailyOrderSequence>();
         public DbSet<Space> Spaces { get; set; }
         public DbSet<Table> Tables { get; set; }
         public DbSet<Category> Categories { get; set; }
@@ -37,6 +38,8 @@ namespace RestaurantPOS.Data.Context
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<DailyOrderSequence>().HasKey(s => s.Day);
+            modelBuilder.Entity<DailyOrderSequence>().Property(s => s.Day).ValueGeneratedNever();
 
             // Apply all configurations
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(RestaurantContext).Assembly);
