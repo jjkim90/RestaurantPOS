@@ -20,6 +20,7 @@ namespace RestaurantPOS.Core.Interfaces
         // 새로운 메서드들
         Task<OrderDTO> GetOrCreateActiveOrderAsync(int tableId);  // 활성 주문 조회 또는 생성
         Task<OrderDTO> AddOrderItemsAsync(int orderId, IEnumerable<OrderItemDTO> orderItems);  // 기존 주문에 항목 추가
+        Task<KitchenSendResult> SendToKitchenAsync(int tableId, int orderId, IReadOnlyCollection<OrderItemDTO> items);
         Task<KitchenSendResult> ConfirmPendingItemsAsync(int orderId);  // 대기 중인 항목만 주방으로 전송
 
         /// <summary>

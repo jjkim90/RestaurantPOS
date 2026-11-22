@@ -98,6 +98,24 @@ namespace RestaurantPOS.Tests.Services
             public bool IsTestMode() => true;
         }
 
+        [Fact]
+        public async Task 주방_확정_저장_실패를_재시도해도_한_번만_추가한다()
+        {
+            var service = CreateService();
+            var items = new[] { Item(_store.Kimchi, 2) };
+            _failSaves.When = db => db.ChangeTracker.Entries<OrderDetail>().Any(e =>
+                e.State == EntityState.Modified && e.Entity.Status == OrderDetailStatus.Confirmed);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.SendToKitchenAsync(_store.Table1.TableId, 0, items));
+            using var check = _database.CreateContext();
+            Assert.Empty(check.Orders);
+            Assert.Equal(TableStatus.Available, check.Tables.Single(t => t.TableId == _store.Table1.TableId).TableStatus);
+            Assert.Empty(_printer.KitchenTickets);
+            _failSaves.When = null;
+            var sent = await service.SendToKitchenAsync(_store.Table1.TableId, 0, items);
+            Assert.Equal(2, Assert.Single(sent.Order.OrderDetails).Quantity);
+            Assert.Single(_printer.KitchenTickets);
+        }
+
         private List<OrderDetail> DetailsOf(int orderId)
         {
             using var context = _database.CreateContext();

@@ -407,39 +407,16 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                 var sentCount = newOrderItems.Sum(i => i.Quantity);
                 var isFirstOrder = _currentOrderId == 0;
 
-                OrderDTO updatedOrder;
-                if (!isFirstOrder)
+                KitchenSendResult sendResult;
+                await _dbSemaphore.WaitAsync();
+                try
                 {
-                    updatedOrder = await _orderService.AddOrderItemsAsync(_currentOrderId, newOrderItems);
+                    sendResult = await _orderService.SendToKitchenAsync(_currentTableId, _currentOrderId, newOrderItems);
                 }
-                else
+                finally
                 {
-                    var order = await _orderService.GetOrCreateActiveOrderAsync(_currentTableId);
-                    _currentOrderId = order.OrderId;
-                    updatedOrder = await _orderService.AddOrderItemsAsync(_currentOrderId, newOrderItems);
-
-                    // 첫 주문일 때만 테이블을 사용중으로 바꿈
-                    await _dbSemaphore.WaitAsync();
-                    try
-                    {
-                        var table = await _unitOfWork.TableRepository.GetByIdAsync(_currentTableId);
-                        if (table != null && table.TableStatus == Core.Enums.TableStatus.Available)
-                        {
-                            table.TableStatus = Core.Enums.TableStatus.Occupied;
-                            table.UpdatedAt = DateTime.Now;
-                            table.LastOrderTime = DateTime.Now;
-                            _unitOfWork.TableRepository.Update(table);
-                            await _unitOfWork.SaveChangesAsync();
-                        }
-                    }
-                    finally
-                    {
-                        _dbSemaphore.Release();
-                    }
+                    _dbSemaphore.Release();
                 }
-
-                // 새 항목만 주방으로 전송. 주방 출력은 OrderService에서 처리.
-                var sendResult = await _orderService.ConfirmPendingItemsAsync(_currentOrderId);
 
                 // 보낸 메뉴는 저장된 주문으로 다시 그린다. 행마다 주문 항목 ID가 있어야 나중에 취소할 수 있다.
                 foreach (var item in NewOrderItems)
@@ -457,7 +434,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                         sendResult.Order.OrderId))
                 {
                     var message = isFirstOrder
-                        ? $"주문 {updatedOrder.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
+                        ? $"주문 {sendResult.Order.OrderNumber}을(를) 주방으로 보냈습니다. (메뉴 {sentCount}개)"
                         : $"추가 메뉴 {sentCount}개를 주방으로 보냈습니다.";
                     _toastService.Show(message, ToastKind.Success);
                 }
