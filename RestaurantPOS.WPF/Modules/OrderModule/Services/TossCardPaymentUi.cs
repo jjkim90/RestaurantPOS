@@ -15,8 +15,11 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
     {
         private readonly ITossPaymentsService _tossPaymentsService;
 
-        public TossCardPaymentUi(ITossPaymentsService tossPaymentsService)
+        private readonly IOrderService _orders;
+
+        public TossCardPaymentUi(ITossPaymentsService tossPaymentsService, IOrderService orders)
         {
+            _orders = orders;
             _tossPaymentsService = tossPaymentsService;
         }
 
@@ -45,8 +48,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
             var completion = new TaskCompletionSource<CardPaymentResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             var window = new CardPaymentWindow(amount) { Owner = System.Windows.Application.Current.MainWindow };
 
+            var requestId = $"{order.OrderNumber}-{Guid.NewGuid():N}";
+            var approving = false;
+            window.Closing += (_, e) => e.Cancel = approving;
             window.PaymentView.PaymentCompleted += async (_, e) =>
             {
+                if (approving || completion.Task.IsCompleted) return;
                 if (!e.IsSuccess)
                 {
                     completion.TrySetResult(CardPaymentResult.Failed(e.ErrorMessage ?? "카드 결제에 실패했습니다."));
@@ -56,8 +63,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
                 try
                 {
+                    approving = true;
+                    if (e.OrderId != requestId || e.Amount != amount || string.IsNullOrWhiteSpace(e.PaymentKey))
+                        throw new InvalidOperationException("주문번호 또는 결제 금액이 일치하지 않습니다.");
+                    await _orders.BeginCardApprovalAsync(order.OrderId, order.RetryOfTransactionId, requestId, e.PaymentKey, amount);
                     var response = await _tossPaymentsService.ConfirmPaymentAsync(e.PaymentKey, e.OrderId, e.Amount);
-                    completion.TrySetResult(response.Status == "DONE"
+                    completion.TrySetResult(response.Status == "DONE" && response.OrderId == requestId && response.PaymentKey == e.PaymentKey && response.TotalAmount == amount
                         ? CardPaymentResult.Success(e.PaymentKey, response.LastTransactionKey)
                         : CardPaymentResult.Failed($"결제 승인 상태가 '{response.Status}'입니다."));
                 }
@@ -67,10 +78,12 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
                     completion.TrySetResult(CardPaymentResult.Failed(ex.Message));
                 }
 
+                approving = false;
                 window.Close();
             };
             window.PaymentView.PaymentCancelled += (_, _) =>
             {
+                if (approving) return;
                 completion.TrySetResult(CardPaymentResult.Cancelled());
                 window.Close();
             };
@@ -80,7 +93,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
             {
                 Method = "카드",
                 Amount = (int)Math.Round(amount),
-                OrderId = order.OrderNumber,
+                OrderId = requestId,
                 OrderName = $"{order.TableName} 주문",
                 CustomerName = "매장고객",
                 CustomerEmail = "customer@restaurant.com",

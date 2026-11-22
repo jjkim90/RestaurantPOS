@@ -7,6 +7,9 @@ namespace RestaurantPOS.Core.Interfaces
 {
     public interface IOrderService
     {
+        Task BeginCardApprovalAsync(int orderId, int? retryOf, string requestId, string paymentKey, decimal amount);
+        Task<bool> RecoverCardApprovalAsync(int orderId);
+
         // 기존 메서드들
         Task<OrderDTO> CreateOrderAsync(int tableId, OrderItemDTO[] orderItems);
         Task<OrderDTO?> GetActiveOrderByTableIdAsync(int tableId);

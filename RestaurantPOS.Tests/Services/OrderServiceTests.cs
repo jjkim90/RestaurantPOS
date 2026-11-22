@@ -69,6 +69,35 @@ namespace RestaurantPOS.Tests.Services
             Assert.Equal(allowed ? "Cancelled" : "Completed", payment.Status);
         }
 
+        [Fact]
+        public async Task 승인_뒤_저장_실패하면_다른_결제를_막고_기존_승인으로_복구한다()
+        {
+            var id = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+            var gateway = new ApprovedGateway();
+            var service = new OrderService(new UnitOfWork(_database.CreateContext()), _printer, gateway);
+            await service.BeginCardApprovalAsync(id, null, "request", "gateway-key", 8000);
+            _failPayments.Enabled = true;
+            await Assert.ThrowsAnyAsync<Exception>(() => service.ProcessPaymentAsync(id, "Card", "gateway-key", "tx"));
+            _failPayments.Enabled = false;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ProcessPaymentAsync(id, "Cash"));
+            Assert.True(await service.RecoverCardApprovalAsync(id));
+            Assert.False(await service.RecoverCardApprovalAsync(id));
+            using var db = _database.CreateContext();
+            Assert.Equal("Completed", Assert.Single(db.PaymentTransactions).Status);
+        }
+
+        private sealed class ApprovedGateway : RestaurantPOS.Core.Interfaces.ITossPaymentsService
+        {
+            public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> GetPaymentAsync(string key) =>
+                Task.FromResult(new RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto
+                    { PaymentKey = key, OrderId = "request", TotalAmount = 8000, Status = "DONE", LastTransactionKey = "tx" });
+            public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> ConfirmPaymentAsync(string key, string id, decimal amount) => throw new NotSupportedException();
+            public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> CancelPaymentAsync(string key, string reason, decimal? amount) => throw new NotSupportedException();
+            public string GetClientKey() => "test";
+            public string GetSecretKey() => "test";
+            public bool IsTestMode() => true;
+        }
+
         private List<OrderDetail> DetailsOf(int orderId)
         {
             using var context = _database.CreateContext();

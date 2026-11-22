@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace RestaurantPOS.Services
 {
-    public class OrderService : IOrderService
+    public partial class OrderService : IOrderService
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IPrintService _printService;
@@ -109,6 +109,9 @@ namespace RestaurantPOS.Services
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId);
                 if (order == null)
                     throw new InvalidOperationException("주문을 찾을 수 없습니다.");
+
+                await ConsumeApprovalAsync(orderId, null, paymentKey, order.TotalAmount);
+                EnsureOpen(order);
 
                 // PaymentTransaction 생성
                 var transaction = new PaymentTransaction
@@ -232,6 +235,7 @@ namespace RestaurantPOS.Services
             if (order == null)
                 throw new InvalidOperationException("주문을 찾을 수 없습니다.");
 
+            await EnsureNoApprovalAsync(orderId);
             foreach (var item in orderItems)
             {
                 var orderDetail = new OrderDetail
@@ -321,6 +325,7 @@ namespace RestaurantPOS.Services
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(detail.OrderId)
                     ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
                 EnsureOpen(order);
+                await EnsureNoApprovalAsync(order.OrderId);
 
                 if (detail.Status != OrderDetailStatus.Confirmed)
                 {
@@ -392,6 +397,7 @@ namespace RestaurantPOS.Services
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId)
                     ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
                 EnsureOpen(order);
+                await EnsureNoApprovalAsync(order.OrderId);
                 if (order.TableId == targetTableId)
                 {
                     throw new InvalidOperationException("지금 앉아 있는 테이블입니다. 다른 테이블을 골라 주세요.");
@@ -473,6 +479,7 @@ namespace RestaurantPOS.Services
 
             await _unitOfWork.SaveChangesAsync();
 
+            await EnsureNoApprovalAsync(targetOrder.OrderId);
             var merged = await _unitOfWork.OrderDetailRepository.FindAsync(od => od.OrderId == targetOrder.OrderId);
             targetOrder.TotalAmount = ActiveTotal(merged);
             targetOrder.UpdatedAt = now;
@@ -504,6 +511,7 @@ namespace RestaurantPOS.Services
                 var order = await _unitOfWork.OrderRepository.GetByIdAsync(orderId)
                     ?? throw new InvalidOperationException("주문을 찾을 수 없습니다.");
                 EnsureOpen(order);
+                await EnsureNoApprovalAsync(order.OrderId);
 
                 var now = DateTime.Now;
                 var details = (await _unitOfWork.OrderDetailRepository.FindAsync(od => od.OrderId == orderId)).ToList();
@@ -825,6 +833,7 @@ namespace RestaurantPOS.Services
                 if (cancelledTransaction.Status != "Cancelled")
                     throw new InvalidOperationException("취소된 결제만 재결제할 수 있습니다.");
 
+                await ConsumeApprovalAsync(cancelledTransaction.OrderId, cancelledTransactionId, paymentKey, cancelledTransaction.Amount);
                 // 이미 재결제된 건인지 확인
                 var existingRetry = await _unitOfWork.PaymentTransactionRepository.Query()
                     .AnyAsync(pt => pt.ReferenceTransactionId == cancelledTransactionId && pt.Status == "Completed");

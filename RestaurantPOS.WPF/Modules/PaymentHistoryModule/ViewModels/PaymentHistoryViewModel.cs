@@ -504,6 +504,21 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 return;
             }
 
+            try
+            {
+                if (await _orderService.RecoverCardApprovalAsync(order.OrderId))
+                {
+                    await LoadPaymentHistoryAsync(order.OrderId, keepLoaded: true);
+                    _toastService.Show("기존 카드 승인을 확인했습니다.");
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                await _dialogService.AlertAsync("카드 승인 확인", ex.Message, DialogTone.Warning);
+                return;
+            }
+
             var paymentViewModel = _containerProvider.Resolve<PaymentViewModel>();
             paymentViewModel.DialogTitle = "재결제";
             paymentViewModel.Order = new OrderDTO
@@ -511,6 +526,7 @@ namespace RestaurantPOS.WPF.Modules.PaymentHistoryModule.ViewModels
                 OrderId = order.OrderId,
                 OrderNumber = order.OrderNumber,
                 TableName = order.TableName ?? string.Empty,
+                RetryOfTransactionId = payment.PaymentTransactionId,
                 TotalAmount = payment.Amount
             };
 

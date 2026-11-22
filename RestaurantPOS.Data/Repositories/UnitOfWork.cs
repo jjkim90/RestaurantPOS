@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using RestaurantPOS.Core.Entities;
 using RestaurantPOS.Core.Interfaces;
@@ -48,7 +49,7 @@ namespace RestaurantPOS.Data.Repositories
 
         public async Task BeginTransactionAsync()
         {
-            _transaction = await _context.Database.BeginTransactionAsync();
+            _transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         }
 
         public async Task CommitTransactionAsync()

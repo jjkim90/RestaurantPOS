@@ -6,6 +6,7 @@ namespace RestaurantPOS.Core.DTOs
     public class OrderDTO
     {
         public int OrderId { get; set; }
+        public int? RetryOfTransactionId { get; set; }
         public int TableId { get; set; }
         public string TableName { get; set; } = string.Empty;
         public string OrderNumber { get; set; } = string.Empty;

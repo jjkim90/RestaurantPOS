@@ -831,6 +831,14 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
                     return;
                 }
 
+                if (await _orderService.RecoverCardApprovalAsync(_currentOrderId))
+                {
+                    ResetOrderState();
+                    _toastService.Show("기존 카드 승인을 확인해 결제 내역에 반영했습니다.");
+                    NavigateToTables();
+                    return;
+                }
+
                 OrderDTO? currentOrder;
                 await _dbSemaphore.WaitAsync();
                 try

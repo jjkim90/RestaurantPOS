@@ -73,6 +73,7 @@ namespace RestaurantPOS.Services.Mappings
         [MapperIgnoreTarget(nameof(MenuItem.DeletedAt))]
         public static partial MenuItem ToEntity(this MenuItemDto source);
 
+        [MapperIgnoreTarget(nameof(OrderDTO.RetryOfTransactionId))]
         [MapperIgnoreTarget(nameof(OrderDTO.TableName))]
         private static partial OrderDTO MapOrder(Order source);
 
