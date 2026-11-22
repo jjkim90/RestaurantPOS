@@ -282,6 +282,9 @@ namespace RestaurantPOS.Data.Seeders
                 failed.Order.PaymentMethod = "Card";
             }
 
+            foreach (var payment in orders.SelectMany(order => order.PaymentTransactions).Where(p => p.PaymentMethod == "Card"))
+                payment.Provider = "Demo";
+
             // 주문번호는 날짜별로 주문 시각 순서대로 매긴다(YYYYMMDD-NNN).
             foreach (var day in orders.GroupBy(o => o.OrderDate.Date))
             {

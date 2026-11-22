@@ -175,15 +175,15 @@ namespace RestaurantPOS.WPF
             containerRegistry.RegisterInstance<ILogger>(Log.Logger);
             
             // 결제: 토스페이먼츠 키가 있으면 실제 결제창, 없으면 데모 결제(Payments:Mode = Auto | Demo | Toss)
+            containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
             if (UseDemoPayments(configuration))
             {
-                containerRegistry.RegisterScoped<ITossPaymentsService, FakeTossPaymentsService>();
+                containerRegistry.RegisterScoped<FakeTossPaymentsService>();
                 containerRegistry.Register<ICardPaymentUi, SimulatedCardPaymentUi>();
                 Log.Information("결제: 데모 결제(실제 승인 없음)");
             }
             else
             {
-                containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
                 containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
                 Log.Information("결제: 토스페이먼츠");
             }
@@ -225,7 +225,7 @@ namespace RestaurantPOS.WPF
                     var context = scope.Resolve<RestaurantContext>();
                     
                     // 데이터베이스가 없으면 생성
-                    await context.Database.EnsureCreatedAsync();
+                    await RestaurantSchema.EnsureCurrentAsync(context);
                     
                     // 시드 데이터 생성
                     var seeder = scope.Resolve<DatabaseSeeder>();

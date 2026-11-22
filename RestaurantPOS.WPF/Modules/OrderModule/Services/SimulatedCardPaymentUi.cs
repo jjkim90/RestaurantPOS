@@ -16,7 +16,7 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
         private readonly ITossPaymentsService _payments;
 
-        public SimulatedCardPaymentUi(ITossPaymentsService payments)
+        public SimulatedCardPaymentUi(FakeTossPaymentsService payments)
         {
             _payments = payments;
         }

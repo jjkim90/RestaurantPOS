@@ -49,6 +49,26 @@ namespace RestaurantPOS.Tests.Services
             return order.OrderId;
         }
 
+        [Theory]
+        [InlineData("ordinary-key", false)]
+        [InlineData("demo_pay_legacy", true)]
+        public async Task 원거래_제공자에_따라_키_없는_환불을_판단한다(string key, bool allowed)
+        {
+            using var context = _database.CreateContext();
+            var order = TestStore.PaidOrder(_store.Table1, "legacy", DateTime.Now, 8000m, "Card");
+            var payment = order.PaymentTransactions.Single();
+            payment.Provider = null;
+            payment.PaymentKey = key;
+            context.Orders.Add(order);
+            await context.SaveChangesAsync();
+            if (allowed)
+                Assert.True(await CreateService().CancelPaymentTransactionAsync(payment.PaymentTransactionId, "요청"));
+            else
+                await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().CancelPaymentTransactionAsync(payment.PaymentTransactionId, "요청"));
+            await context.Entry(payment).ReloadAsync();
+            Assert.Equal(allowed ? "Cancelled" : "Completed", payment.Status);
+        }
+
         private List<OrderDetail> DetailsOf(int orderId)
         {
             using var context = _database.CreateContext();

@@ -115,6 +115,7 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = orderId,
                     PaymentMethod = paymentMethod,
+                    Provider = PaymentTransaction.CardProvider(paymentMethod, paymentKey),
                     Amount = order.TotalAmount,
                     PaymentKey = paymentKey,
                     TransactionId = transactionId,
@@ -651,6 +652,7 @@ namespace RestaurantPOS.Services
                     {
                         OrderId = orderId,
                         PaymentMethod = payment.paymentMethod,
+                        Provider = PaymentTransaction.CardProvider(payment.paymentMethod, payment.paymentKey),
                         Amount = payment.amount,
                         PaymentKey = payment.paymentKey,
                         TransactionId = payment.transactionId,
@@ -707,6 +709,7 @@ namespace RestaurantPOS.Services
             {
                 OrderId = orderId,
                 PaymentMethod = paymentMethod,
+                Provider = PaymentTransaction.CardProvider(paymentMethod, paymentKey),
                 Amount = amount,
                 PaymentKey = paymentKey,
                 TransactionId = transactionId,
@@ -755,14 +758,14 @@ namespace RestaurantPOS.Services
                 if (transaction.SyncStatus != "Synced")
                     throw new InvalidOperationException("동기화되지 않은 결제는 취소할 수 없습니다.");
 
-                // 토스페이먼츠 결제인 경우 API 호출
-                if (!string.IsNullOrEmpty(transaction.PaymentKey) && _tossPaymentsService != null)
+                var provider = transaction.Provider ?? PaymentTransaction.CardProvider(transaction.PaymentMethod, transaction.PaymentKey);
+                if (transaction.PaymentMethod == "Card" && provider != "Demo")
                 {
-                    var cancelResponse = await _tossPaymentsService.CancelPaymentAsync(
-                        transaction.PaymentKey, 
-                        reason, 
-                        transaction.Amount);
-                    
+                    if (provider != "Toss" || string.IsNullOrWhiteSpace(transaction.PaymentKey) ||
+                        _tossPaymentsService == null || string.IsNullOrWhiteSpace(_tossPaymentsService.GetSecretKey()))
+                        throw new InvalidOperationException("원거래의 토스 승인 정보와 결제 키 설정을 확인하세요.");
+
+                    var cancelResponse = await _tossPaymentsService.CancelPaymentAsync(transaction.PaymentKey, reason, transaction.Amount);
                     // API 응답이 성공이 아닌 경우 처리
                     if (cancelResponse.Status != "CANCELED")
                     {
@@ -834,6 +837,7 @@ namespace RestaurantPOS.Services
                 {
                     OrderId = cancelledTransaction.OrderId,
                     PaymentMethod = newPaymentMethod,
+                    Provider = PaymentTransaction.CardProvider(newPaymentMethod, paymentKey),
                     Amount = cancelledTransaction.Amount,
                     PaymentKey = paymentKey,
                     TransactionId = transactionId,

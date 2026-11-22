@@ -80,6 +80,7 @@ namespace RestaurantPOS.Tests.Infrastructure
             order.PaymentTransactions.Add(new PaymentTransaction
             {
                 PaymentMethod = method,
+                Provider = method == "Card" ? "Demo" : null,
                 Amount = amount,
                 Status = paymentStatus,
                 SyncStatus = syncStatus,

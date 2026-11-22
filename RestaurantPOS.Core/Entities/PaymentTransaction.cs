@@ -7,6 +7,11 @@ namespace RestaurantPOS.Core.Entities
         public int PaymentTransactionId { get; set; }
         public int OrderId { get; set; }
         public string PaymentMethod { get; set; } = string.Empty; // Cash, Card
+        public string? Provider { get; set; }
+
+        public static string? CardProvider(string method, string? key) =>
+            method != "Card" ? null : key?.StartsWith("demo_", StringComparison.Ordinal) == true ? "Demo" : "Toss";
+
         public decimal Amount { get; set; }
         public string? PaymentKey { get; set; }  // 토스페이먼츠 결제 키
         public string? TransactionId { get; set; }  // 거래 ID
