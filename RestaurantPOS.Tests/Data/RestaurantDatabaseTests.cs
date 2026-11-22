@@ -1,4 +1,6 @@
 using System.IO;
+using Microsoft.EntityFrameworkCore;
+using RestaurantPOS.Tests.Infrastructure;
 using RestaurantPOS.Data.Context;
 
 namespace RestaurantPOS.Tests.Data
@@ -6,6 +8,24 @@ namespace RestaurantPOS.Tests.Data
     /// <summary>Database:Provider와 연결 문자열 해석.</summary>
     public sealed class RestaurantDatabaseTests
     {
+        [Fact]
+        public async Task 기존_SQLite_주문을_보존하며_스키마를_반복_갱신한다()
+        {
+            using var database = new SqliteTestDatabase();
+            using var db = database.CreateContext();
+            var store = TestStore.Create(db);
+            var order = TestStore.VoidedOrder(store.Table1, "OLD-1", DateTime.Now, store.Kimchi, 1, "요청");
+            db.Orders.Add(order);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE OrderDetails DROP COLUMN SoldItemName");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE PaymentTransactions DROP COLUMN Provider");
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE DailyOrderSequences");
+            await RestaurantSchema.EnsureCurrentAsync(db);
+            await RestaurantSchema.EnsureCurrentAsync(db);
+            Assert.Equal(store.Kimchi.ItemName, await db.OrderDetails.Select(d => d.SoldItemName).SingleAsync());
+            Assert.Empty(await db.DailyOrderSequences.ToListAsync());
+        }
+
         [Fact]
         public void 아무_설정이_없으면_LocalAppData의_SQLite_파일을_쓴다()
         {

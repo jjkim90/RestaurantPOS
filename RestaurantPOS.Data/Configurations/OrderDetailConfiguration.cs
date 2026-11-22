@@ -21,6 +21,7 @@ namespace RestaurantPOS.Data.Configurations
                 .ValueGeneratedOnAdd();
 
             builder.Property(od => od.Quantity);
+            builder.Property(od => od.SoldItemName).HasMaxLength(100);
 
             builder.Property(od => od.UnitPrice)
                 .HasPrecision(10, 2);

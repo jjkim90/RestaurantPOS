@@ -28,6 +28,8 @@ namespace RestaurantPOS.Data.Configurations
                 .IsRequired()
                 .HasMaxLength(50);
 
+            builder.Property(p => p.Provider).HasMaxLength(20);
+
             builder.Property(p => p.PaymentKey)
                 .HasMaxLength(200);
 
