@@ -11,11 +11,15 @@ internal sealed class PaymentServerSettings
 {
     public const string DefaultUrl = "http://localhost:5117";
 
-    private PaymentServerSettings(string clientKey, string secretKey, string[] urls)
+    public const string DefaultTossApiUrl = "https://api.tosspayments.com/";
+
+    private PaymentServerSettings(string clientKey, string secretKey, string[] urls, Uri tossApiBaseAddress, string? configuredApiVersion)
     {
         ClientKey = clientKey;
         SecretKey = secretKey;
         Urls = urls;
+        TossApiBaseAddress = tossApiBaseAddress;
+        ConfiguredApiVersion = configuredApiVersion;
     }
 
     public string ClientKey { get; }
@@ -23,6 +27,12 @@ internal sealed class PaymentServerSettings
     public string SecretKey { get; }
 
     public string[] Urls { get; }
+
+    /// <summary>토스 API 주소. 테스트는 이 PC 안의 가짜 API(http 루프백)로 바꾼다.</summary>
+    public Uri TossApiBaseAddress { get; }
+
+    /// <summary>개발자센터에서 고른 API 버전(User Secrets의 ApiVersion). 요청 헤더는 코드가 검증한 버전으로 고정한다.</summary>
+    public string? ConfiguredApiVersion { get; }
 
     public static PaymentServerSettings Load(IConfiguration configuration)
     {
@@ -41,7 +51,17 @@ internal sealed class PaymentServerSettings
         if (configuration.GetSection("Kestrel:Endpoints").Exists())
             throw new PaymentServerConfigurationException("Kestrel:Endpoints 설정은 쓸 수 없습니다. 주소는 --urls로 정하세요.");
 
-        return new PaymentServerSettings(clientKey, secretKey, ParseUrls(configuration["urls"]));
+        return new PaymentServerSettings(clientKey, secretKey, ParseUrls(configuration["urls"]),
+            ParseTossApiUrl(configuration["TossPayments:BaseUrl"]), configuration["TossPayments:ApiVersion"]?.Trim());
+    }
+
+    private static Uri ParseTossApiUrl(string? value)
+    {
+        var text = string.IsNullOrWhiteSpace(value) ? DefaultTossApiUrl : value.Trim();
+        if (!Uri.TryCreate(text.EndsWith('/') ? text : text + "/", UriKind.Absolute, out var uri) ||
+            !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+            throw new PaymentServerConfigurationException($"토스 API 주소는 https여야 합니다: {text}");
+        return uri;
     }
 
     private static string[] ParseUrls(string? value)

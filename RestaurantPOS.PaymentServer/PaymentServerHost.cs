@@ -52,9 +52,14 @@ internal static class PaymentServerHost
         builder.Services.AddSingleton(settings);
         // 다른 사이트가 DNS로 localhost를 가리켜 요청하는 경우를 막는다.
         builder.Services.Configure<HostFilteringOptions>(options => options.AllowedHosts = ["localhost", "127.0.0.1", "[::1]"]);
+        builder.Services.AddSingleton<TossApiClient>();
 
         var app = builder.Build();
+        if (settings.ConfiguredApiVersion is { Length: > 0 } version && version != TossApiClient.ApiVersion)
+            app.Logger.LogWarning("설정의 토스 API 버전({Configured}) 대신 {Used}로 요청합니다.", version, TossApiClient.ApiVersion);
+
         app.MapGet("/health", () => Results.Json(new { service = ServiceName, status = "ok" }));
+        app.MapPaymentApi();
         return app;
     }
 
