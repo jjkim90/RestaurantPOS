@@ -799,9 +799,10 @@ namespace RestaurantPOS.Services
                 var provider = transaction.Provider ?? PaymentTransaction.CardProvider(transaction.PaymentMethod, transaction.PaymentKey);
                 if (transaction.PaymentMethod == "Card" && provider != "Demo")
                 {
-                    if (provider != "Toss" || string.IsNullOrWhiteSpace(transaction.PaymentKey) ||
-                        _tossPaymentsService == null || string.IsNullOrWhiteSpace(_tossPaymentsService.GetSecretKey()))
-                        throw new InvalidOperationException("원거래의 토스 승인 정보와 결제 키 설정을 확인하세요.");
+                    if (provider != "Toss" || string.IsNullOrWhiteSpace(transaction.PaymentKey))
+                        throw new InvalidOperationException("원거래의 토스 승인 정보를 확인하세요.");
+                    if (_tossPaymentsService is not { IsAvailable: true })
+                        throw new InvalidOperationException("토스 결제는 토스 모드(로컬 승인 서버)에서만 취소할 수 있습니다.");
 
                     var cancelResponse = await _tossPaymentsService.CancelPaymentAsync(transaction.PaymentKey, reason, transaction.Amount);
                     // API 응답이 성공이 아닌 경우 처리

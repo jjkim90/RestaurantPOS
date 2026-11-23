@@ -94,10 +94,51 @@ namespace RestaurantPOS.Tests.Services
                 Task.FromResult(new RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto
                     { PaymentKey = key, OrderId = "request", TotalAmount = 8000, Status = "DONE", LastTransactionKey = "tx" });
             public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> ConfirmPaymentAsync(string key, string id, decimal amount) => throw new NotSupportedException();
-            public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> CancelPaymentAsync(string key, string reason, decimal? amount) => throw new NotSupportedException();
-            public string GetClientKey() => "test";
-            public string GetSecretKey() => "test";
-            public bool IsTestMode() => true;
+            public Task<RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto> CancelPaymentAsync(string key, string reason, decimal? amount)
+            {
+                CancelledKeys.Add(key);
+                return Task.FromResult(new RestaurantPOS.Core.DTOs.TossPayments.PaymentResponseDto
+                    { PaymentKey = key, Status = "CANCELED", TotalAmount = amount ?? 0 });
+            }
+            public bool IsAvailable => true;
+            public List<string> CancelledKeys { get; } = new();
+        }
+
+        [Fact]
+        public async Task 토스_거래는_승인_서버를_쓸_수_있을_때만_토스에_취소를_요청한다()
+        {
+            using var context = _database.CreateContext();
+            var order = TestStore.PaidOrder(_store.Table1, "toss", DateTime.Now, 8000m, "Card");
+            var payment = order.PaymentTransactions.Single();
+            payment.Provider = "Toss";
+            payment.PaymentKey = "tgen_toss_key";
+            context.Orders.Add(order);
+            await context.SaveChangesAsync();
+
+            var demo = new OrderService(new UnitOfWork(_database.CreateContext()), _printer, new FakeTossPaymentsService());
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => demo.CancelPaymentTransactionAsync(payment.PaymentTransactionId, "요청"));
+            Assert.Contains("토스 모드", refused.Message);
+            await context.Entry(payment).ReloadAsync();
+            Assert.Equal("Completed", payment.Status);
+
+            var gateway = new ApprovedGateway();
+            Assert.True(await new OrderService(new UnitOfWork(_database.CreateContext()), _printer, gateway)
+                .CancelPaymentTransactionAsync(payment.PaymentTransactionId, "요청"));
+            Assert.Equal(["tgen_toss_key"], gateway.CancelledKeys);
+            await context.Entry(payment).ReloadAsync();
+            Assert.Equal("Cancelled", payment.Status);
+        }
+
+        [Fact]
+        public async Task 데모_결제_API로는_남은_토스_승인을_조회하지_않는다()
+        {
+            var id = await CreateConfirmedOrderAsync(_store.Table1, Item(_store.Kimchi, 1));
+            var service = new OrderService(new UnitOfWork(_database.CreateContext()), _printer, new FakeTossPaymentsService());
+            await service.BeginCardApprovalAsync(id, null, "request", "gateway-key", 8000);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.RecoverCardApprovalAsync(id));
+            using var db = _database.CreateContext();
+            Assert.Equal("Approving", Assert.Single(db.PaymentTransactions).SyncStatus);
         }
 
         [Fact]

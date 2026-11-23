@@ -59,8 +59,8 @@ public partial class OrderService
     {
         var pending = await PendingApprovals(orderId).AsNoTracking().SingleOrDefaultAsync();
         if (pending == null) return false;
-        if (_tossPaymentsService == null || string.IsNullOrEmpty(pending.PaymentKey))
-            throw new InvalidOperationException("기존 카드 승인을 조회할 수 없습니다.");
+        if (_tossPaymentsService is not { IsAvailable: true } || string.IsNullOrEmpty(pending.PaymentKey))
+            throw new InvalidOperationException("기존 카드 승인을 조회할 수 없습니다. 토스 모드(로컬 승인 서버)에서 다시 확인하세요.");
         var result = await _tossPaymentsService.GetPaymentAsync(pending.PaymentKey);
         if (result.PaymentKey != pending.PaymentKey || result.OrderId != pending.TransactionId || result.TotalAmount != pending.Amount)
             throw new InvalidOperationException("승인 조회 결과와 저장된 결제 요청이 일치하지 않습니다.");

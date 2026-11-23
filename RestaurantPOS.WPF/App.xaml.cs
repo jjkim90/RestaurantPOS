@@ -177,44 +177,23 @@ namespace RestaurantPOS.WPF
             // Serilog ILogger 등록
             containerRegistry.RegisterInstance<ILogger>(Log.Logger);
             
-            // 결제: 토스페이먼츠 키가 있으면 실제 결제창, 없으면 데모 결제(Payments:Mode = Auto | Demo | Toss)
-            containerRegistry.RegisterScoped<ITossPaymentsService, TossPaymentsService>();
-            if (UseDemoPayments(configuration))
-            {
-                containerRegistry.RegisterScoped<FakeTossPaymentsService>();
-                containerRegistry.Register<ICardPaymentUi, SimulatedCardPaymentUi>();
-                Log.Information("결제: 데모 결제(실제 승인 없음)");
-            }
-            else
+            // 결제: 토스 모드 로컬 설정(PaymentServer:Enabled)이 있으면 로컬 승인 서버를 거친 토스 테스트 결제, 없으면 데모 결제.
+            // 앱은 토스 키를 읽지 않는다. 키는 승인 서버의 User Secrets에만 있다.
+            if (PaymentModeSelector.Select(configuration, Log.Logger) == PaymentMode.Toss)
             {
                 _paymentServer = new PaymentServerProcess(PaymentServerOptions.From(configuration, AppContext.BaseDirectory), Log.Logger);
                 containerRegistry.RegisterInstance(_paymentServer);
+                containerRegistry.RegisterSingleton<ITossPaymentsService, PaymentServerClient>();
                 containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
-                Log.Information("결제: 토스페이먼츠 (로컬 승인 서버 {Url})", _paymentServer.BaseAddress);
+                Log.Information("결제: 토스 테스트 결제 (로컬 승인 서버 {Url})", _paymentServer.BaseAddress);
             }
-        }
-
-        private static bool UseDemoPayments(IConfiguration configuration)
-        {
-            var mode = configuration["Payments:Mode"]?.Trim();
-            if (string.Equals(mode, "Demo", StringComparison.OrdinalIgnoreCase))
+            else
             {
-                return true;
+                // 데모 결제 API는 토스 원거래를 다루지 못하므로(IsAvailable=false) 토스 거래의 취소·승인 조회는 막힌다.
+                containerRegistry.RegisterManySingleton<FakeTossPaymentsService>(typeof(FakeTossPaymentsService), typeof(ITossPaymentsService));
+                containerRegistry.Register<ICardPaymentUi, SimulatedCardPaymentUi>();
+                Log.Information("결제: 데모 결제(실제 승인 없음)");
             }
-
-            if (string.Equals(mode, "Toss", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (!string.IsNullOrEmpty(mode) && !string.Equals(mode, "Auto", StringComparison.OrdinalIgnoreCase))
-            {
-                Log.Warning("알 수 없는 Payments:Mode 값 {Mode}, Auto로 처리합니다.", mode);
-            }
-
-            var hasKeys = !string.IsNullOrWhiteSpace(configuration["TossPayments:ClientKey"]) &&
-                          !string.IsNullOrWhiteSpace(configuration["TossPayments:SecretKey"]);
-            return !hasKeys;
         }
 
         protected override async void OnInitialized()
@@ -309,20 +288,7 @@ namespace RestaurantPOS.WPF
 
                 System.Diagnostics.Debug.WriteLine("Building configuration...");
                 var configuration = builder.Build();
-                
-                // 설정 내용 확인
-                var tossPaymentsSection = configuration.GetSection("TossPayments");
-                if (tossPaymentsSection.Exists())
-                {
-                    System.Diagnostics.Debug.WriteLine("TossPayments section found in configuration");
-                    Log.Information("TossPayments configuration section loaded successfully");
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("TossPayments section NOT found in configuration");
-                    Log.Warning("TossPayments configuration section not found");
-                }
-                
+
                 System.Diagnostics.Debug.WriteLine("Configuration built successfully");
                 Log.Information("Configuration built successfully");
                 

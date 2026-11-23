@@ -25,12 +25,9 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
             _server = server;
         }
 
-        public bool IsAvailable =>
-            !string.IsNullOrWhiteSpace(_tossPaymentsService.GetClientKey()) &&
-            !string.IsNullOrWhiteSpace(_tossPaymentsService.GetSecretKey());
+        public bool IsAvailable => _tossPaymentsService.IsAvailable;
 
-        public string UnavailableReason =>
-            "카드 결제를 쓰려면 appsettings.json의 TossPayments 테스트 키(ClientKey·SecretKey)가 필요합니다.";
+        public string UnavailableReason => "토스 테스트 결제는 토스 모드(로컬 승인 서버)에서만 쓸 수 있습니다.";
 
         public string ProviderName => "토스페이먼츠 결제창";
 

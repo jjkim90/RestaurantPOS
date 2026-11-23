@@ -30,11 +30,8 @@ namespace RestaurantPOS.Services.Services
             return Task.FromResult(response);
         }
 
-        public string GetClientKey() => string.Empty;
-
-        public string GetSecretKey() => string.Empty;
-
-        public bool IsTestMode() => true;
+        // 데모 결제 키만 다룬다. 토스 원거래는 조회·취소할 수 없다.
+        public bool IsAvailable => false;
 
         private static PaymentResponseDto CreateResponse(string paymentKey, string orderId, decimal amount, string status)
         {
