@@ -20,7 +20,7 @@ dotnet run --project RestaurantPOS.WPF
 ```
 
 - 첫 실행 때 `%LocalAppData%\RestaurantPOS\pos.db`(SQLite)를 만들고, 진행 중인 주문 8건과 최근 나흘의 결제 내역이 있는 데모 데이터를 채웁니다.
-- 카드 결제는 실제 승인 없이 진행되는 **데모 결제**로, 영수증과 주방 주문서는 **화면 미리보기**로 나옵니다(주방 주문서는 알림의 '보기'를 누르면 열립니다).
+- 카드 결제는 실제 승인 없이 진행되는 **데모 결제**로, 영수증과 주방 주문서는 **화면 미리보기**로 나옵니다(주방 주문서는 알림의 '보기'를 누르면 열립니다). 토스 테스트 결제창을 띄우려면 [토스 테스트 결제](#토스-테스트-결제-선택)를 참고하세요.
 - 설정 › 시스템 설정의 **데모 데이터로 초기화**를 누르면 언제든 처음 상태로 돌아갑니다.
 
 ### 실행 파일로 받기
@@ -71,7 +71,7 @@ dotnet run --project RestaurantPOS.WPF
 - **결제 상태가 어긋나는 문제**
   결제 기록 생성, 주문 완료, 테이블 비우기 중 일부만 저장되면 운영 상태가 꼬입니다.
   세 변경을 한 트랜잭션으로 묶습니다. 토스 카드 승인을 요청하기 전에 결제 시도를 저장합니다. 승인 후 로컬 저장이 실패하면 같은 주문의 결제 또는 재결제 화면을 다시 열어 기존 승인 결과를 조회할 수 있습니다. 결과를 확인하는 동안에는 해당 주문의 새 결제를 차단합니다.
-  카드 환불은 원거래에 저장된 제공자를 따릅니다. 기존 카드 거래는 `demo_` 키 접두사로 데모 거래를 식별하며, 토스 환불에는 원래 결제 키와 토스 인증 설정이 필요합니다.
+  카드 환불은 원거래에 저장된 제공자를 따릅니다. 기존 카드 거래는 `demo_` 키 접두사로 데모 거래를 식별하며, 토스 거래의 환불은 원래 결제 키로 토스 모드의 로컬 승인 서버를 거칩니다(데모 모드에서는 막힘).
 
 - **주방으로 보낸 뒤에는 고칠 수 없던 문제**
   손님이 메뉴를 취소하거나 다른 테이블에 잘못 입력하면 틀린 금액 그대로 결제할 수밖에 없었습니다.
@@ -128,7 +128,7 @@ dotnet run --project RestaurantPOS.WPF
 - **Entity Framework Core 10 + SQLite / SQL Server** — 프로바이더는 설정으로 선택. SQLite에서는 금액을 정수(원)로 저장해 정렬·합계를 DB에서 처리
 - **Repository + Unit of Work** — 여러 상태 변경을 한 저장 경계로 묶음
 - **Mapperly** — 컴파일 시점에 생성되는 엔티티↔DTO 매핑
-- **TossPayments + WebView2** — 결제 키가 있으면 실제 결제창, 없으면 데모 결제
+- **TossPayments + WebView2 + ASP.NET Core** — 기본은 데모 결제. 토스 모드에서는 로컬 승인 서버(최소 API)가 시크릿 키로 승인을 대행하고, 앱은 WebView2로 테스트 결제창만 띄움
 - **Serilog** — 파일 로그
 - **xUnit** — SQLite 인메모리 DB로 서비스·ViewModel 테스트
 - **Pretendard** — 한글 UI 글꼴(SIL OFL 1.1, `RestaurantPOS.WPF/Resources/Fonts`)
@@ -138,6 +138,8 @@ dotnet run --project RestaurantPOS.WPF
 ```text
 View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLite | SQL Server
               └─ IAppDialogService · IToastService · IPrintService · ICardPaymentUi
+
+토스 모드: ICardPaymentUi ─ WebView2 결제창 ─ 로컬 승인 서버(localhost, 시크릿 키) ─ 토스 API
 ```
 
 | 프로젝트 | 역할 |
@@ -146,7 +148,8 @@ View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLit
 | `RestaurantPOS.Data` | `DbContext`와 EF 설정, 프로바이더 선택, 저장 시각 인터셉터, Repository·Unit of Work, 데모 시드 |
 | `RestaurantPOS.Services` | 주문·결제·결제 내역·메뉴·출력 로직, 매핑 |
 | `RestaurantPOS.WPF` | Prism 모듈(테이블·주문·결제 내역·메뉴·설정), 셸, 다이얼로그·토스트, 테마 |
-| `RestaurantPOS.Tests` | 서비스·저장 규칙·ViewModel 테스트 |
+| `RestaurantPOS.PaymentServer` | 토스 테스트 결제용 로컬 승인 서버(ASP.NET Core 최소 API). 결제 페이지 제공, 승인·조회·취소 대행. 키는 User Secrets |
+| `RestaurantPOS.Tests` | 서비스·저장 규칙·ViewModel·승인 서버 테스트 |
 
 ## 설정
 
@@ -157,8 +160,10 @@ View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLit
 | `Database:Provider` | `Sqlite` | `Sqlite` 또는 `SqlServer` |
 | `ConnectionStrings:Sqlite` | 비어 있음 | 비우면 `%LocalAppData%\RestaurantPOS\pos.db` |
 | `ConnectionStrings:SqlServer` | `.\SQLEXPRESS`의 `RestaurantPOS` | SQL Server를 고를 때 사용 |
-| `Payments:Mode` | `Auto` | `Auto`는 토스 키가 있으면 실제 결제, 없으면 데모 결제. `Demo`, `Toss`로 고정 가능 |
-| `TossPayments:ClientKey`, `SecretKey` | 비어 있음 | 토스페이먼츠 테스트 키 |
+| `PaymentServer:Enabled` | 비어 있음 | `true`면 토스 테스트 결제(토스 모드). POS가 로컬 승인 서버를 함께 띄움. 비우거나 `false`면 데모 결제 |
+| `Payments:Mode` | `Auto` | `Auto`는 `PaymentServer:Enabled`를 따름. `Demo`, `Toss`로 고정 가능 |
+| `PaymentServer:Url` | `http://localhost:5117` | 승인 서버 주소(localhost만) |
+| `PaymentServer:Path` | 비어 있음 | 승인 서버 실행 파일. 비우면 솔루션의 `RestaurantPOS.PaymentServer/bin/<구성>/net10.0-windows` |
 | `Printing:Mode` | `Preview` | `Preview`(화면), `Printer`(기본 프린터), `Off`. 시스템 설정에서 고른 값이 우선 |
 | `Preferences:Path` | 비어 있음 | 시스템 설정에서 고른 값을 저장할 파일. 비우면 `%LocalAppData%\RestaurantPOS\preferences.json` |
 
@@ -166,18 +171,44 @@ View ─ ViewModel ─ Service ─ UnitOfWork/Repository ─ DbContext ─ SQLit
 
 화면에서 고르는 값(테마, 출력 방식, 매장 이름과 전화번호, 영업일 마감 시각, 경과 시간 알림 기준)은 설정 › 시스템 설정에서 바꾸고 위의 환경설정 파일에 저장됩니다.
 
+### 토스 테스트 결제 (선택)
+
+토스페이먼츠 **테스트 키**로 실제와 같은 결제창을 띄워 본인 카드로 결제해 볼 수 있습니다. 테스트 환경이라 승인돼도 돈이 빠져나가지 않습니다. 소스에서 실행할 때만 쓰는 로컬 개발용 구성입니다.
+
+1. [토스페이먼츠 개발자센터](https://developers.tosspayments.com)에서 **API 개별 연동 키**의 테스트 키(`test_ck_…`, `test_sk_…`)를 확인합니다. 결제위젯 키(`test_gck_…`)와 라이브 키는 쓰지 않습니다.
+2. 키는 저장소 밖, 승인 서버의 User Secrets에만 둡니다.
+
+   ```bash
+   dotnet user-secrets set "TossPayments:ClientKey" "test_ck_..." --project RestaurantPOS.PaymentServer
+   dotnet user-secrets set "TossPayments:SecretKey" "test_sk_..." --project RestaurantPOS.PaymentServer
+   ```
+
+3. `RestaurantPOS.WPF/appsettings.json`(git 제외)에서 토스 모드를 켭니다.
+
+   ```json
+   { "PaymentServer": { "Enabled": true } }
+   ```
+
+4. `dotnet run --project RestaurantPOS.WPF`로 실행합니다. 앱을 빌드할 때 승인 서버도 함께 빌드됩니다. POS는 시작할 때 `http://localhost:5117`에 승인 서버를 띄우고, 종료하면(강제 종료 포함) 정리합니다.
+
+- 카드 결제를 누르면 별도 창에 토스 테스트 결제창이 열리고, 결제 다이얼로그와 시스템 설정에 "토스 테스트 결제 · 실제 출금 없음"이 표시됩니다.
+- WPF 앱은 토스 키를 읽지 않습니다. 결제창은 승인 서버가 주는 페이지(클라이언트 키만 포함)를 열고, 승인·조회·취소는 승인 서버가 시크릿 키로 토스 API를 부릅니다. `appsettings.json`에 예전 방식의 `TossPayments` 키가 남아 있으면 쓰지 않고 로그에 경고만 남깁니다.
+- 승인 서버가 뜨지 못하면(키 없음, 라이브 키, 포트 사용 중 등) 카드 결제에서 "로컬 승인 서버에 연결할 수 없습니다"와 이유를 보여 줍니다. 데모 결제로 바꾸지 않으며, 다시 시도하거나 현금으로 결제할 수 있습니다. 다시 시도할 때 서버가 꺼져 있으면 새로 띄웁니다.
+- 릴리스 zip에는 승인 서버가 들어 있지 않아 항상 데모 결제로 동작합니다.
+- 결제창에는 Microsoft Edge WebView2 런타임이 필요합니다(Windows 10/11에는 대부분 설치되어 있음).
+
 ## 테스트
 
 ```bash
 dotnet test
 ```
 
-SQLite 인메모리 DB에서 앱과 같은 모델로 검증하고, 파일 DB에 연결 두 개를 열어 일자별 주문번호의 동시 발급을 검증합니다. 추가 주문의 주방 출력 대상, 결제와 실패 시 롤백, 취소·재결제, 메뉴 취소·주문 취소·테이블 이동·합석과 저장 실패 시 롤백, 결제 내역 필터·집계·영업일·검색, 출력 문서 내용, 화면 크기별 배치 계산, 데모 시드, 주문·결제·테이블·설정 화면 ViewModel 흐름을 다룹니다. GitHub Actions는 경고를 오류로 처리해 빌드하고 테스트합니다.
+SQLite 인메모리 DB에서 앱과 같은 모델로 검증하고, 파일 DB에 연결 두 개를 열어 일자별 주문번호의 동시 발급을 검증합니다. 추가 주문의 주방 출력 대상, 결제와 실패 시 롤백, 취소·재결제, 메뉴 취소·주문 취소·테이블 이동·합석과 저장 실패 시 롤백, 결제 내역 필터·집계·영업일·검색, 출력 문서 내용, 화면 크기별 배치 계산, 데모 시드, 주문·결제·테이블·설정 화면 ViewModel 흐름을 다룹니다. 토스 결제는 실제 키 없이 승인 서버의 시작 거부, 결제 페이지, 가짜 토스 API를 상대로 한 승인·조회·취소 대행과 로그 비밀값, 결과 주소 해석, 결제 방식 선택, 서버 프로세스 수명을 검증합니다. GitHub Actions는 경고를 오류로 처리해 빌드하고 테스트합니다.
 
 ## 알려진 한계
 
 - 결제 내역의 **동기화 실패 재시도**는 상태를 '동기화됨'으로 바꾸는 단순 구현입니다. 결제사 조회·재전송은 하지 않습니다.
-- 토스페이먼츠 실제 승인 흐름은 코드에 있지만, 이번 개선의 검증은 데모 결제로 했습니다. 실제 결제창은 테스트 키와 WebView2 런타임이 필요합니다.
+- 토스 결제는 **테스트 환경 전용**입니다. 승인 서버는 이 PC의 localhost에서만 도는 개발용 구성이고 라이브 키로는 시작하지 않습니다. 운영 배포(HTTPS 서버, 웹훅, 키 관리·교체)는 다루지 않습니다.
 - 분할 결제(현금+카드), 할인, 테이블 배치 편집, 인원 수 표시는 지원하지 않습니다.
 - 메뉴 취소·주문 취소·결제 취소에 **권한 구분이 없습니다**(직원 계정이나 관리자 확인 번호 없음).
 - 영업일 마감 시각과 매장 정보는 **이 PC의 환경설정 파일**에 저장됩니다. POS를 여러 대 쓰면 대마다 맞춰야 합니다. 주문번호의 날짜는 영업일이 아니라 달력 날짜입니다.
