@@ -1,5 +1,4 @@
 using RestaurantPOS.Core.DTOs;
-using RestaurantPOS.Core.DTOs.TossPayments;
 using RestaurantPOS.Core.Interfaces;
 using RestaurantPOS.WPF.Infrastructure.Payments;
 using RestaurantPOS.WPF.Modules.OrderModule.Views;
@@ -8,8 +7,8 @@ using Serilog;
 namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 {
     /// <summary>
-    /// Opens the TossPayments widget in a separate window (WebView2 cannot sit inside the in-app
-    /// overlay because of WPF airspace) and approves the payment after the widget succeeds.
+    /// 로컬 승인 서버의 토스 카드 결제창 페이지를 별도 창에 띄우고(WPF airspace 때문에 WebView2는 앱 안 오버레이에 둘 수 없다),
+    /// 결제창이 성공하면 결제 시도를 저장한 뒤 승인한다.
     /// </summary>
     public sealed class TossCardPaymentUi : ICardPaymentUi
     {
@@ -17,10 +16,13 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
         private readonly IOrderService _orders;
 
-        public TossCardPaymentUi(ITossPaymentsService tossPaymentsService, IOrderService orders)
+        private readonly PaymentServerProcess _server;
+
+        public TossCardPaymentUi(ITossPaymentsService tossPaymentsService, IOrderService orders, PaymentServerProcess server)
         {
             _orders = orders;
             _tossPaymentsService = tossPaymentsService;
+            _server = server;
         }
 
         public bool IsAvailable =>
@@ -86,24 +88,14 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
             };
             window.Closed += (_, _) => session.Dismiss(CardPaymentResult.Cancelled());
 
-            var request = new PaymentRequestDto
-            {
-                Method = "카드",
-                Amount = (int)Math.Round(amount),
-                OrderId = requestId,
-                OrderName = $"{order.TableName} 주문",
-                CustomerName = "매장고객",
-                CustomerEmail = "customer@restaurant.com",
-                CustomerMobilePhone = "01012345678",
-                SuccessUrl = "restaurantpos://payment/success",
-                FailUrl = "restaurantpos://payment/fail"
-            };
+            var orderName = string.IsNullOrWhiteSpace(order.TableName) ? $"주문 {order.OrderNumber}" : $"{order.TableName} 주문";
+            var pageUrl = PaymentRedirect.PageUrl(_server.BaseAddress, requestId, amount, orderName);
 
             try
             {
                 window.Show();
                 await Task.Delay(100);
-                await window.PaymentView.InitializePayment(request, _tossPaymentsService.GetClientKey());
+                await window.PaymentView.InitializePayment(pageUrl, _server.BaseAddress);
             }
             catch (Exception ex)
             {

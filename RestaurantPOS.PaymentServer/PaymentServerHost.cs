@@ -60,6 +60,7 @@ internal static class PaymentServerHost
 
         app.MapGet("/health", () => Results.Json(new { service = ServiceName, status = "ok" }));
         app.MapPaymentApi();
+        app.MapPaymentPage();
         return app;
     }
 
