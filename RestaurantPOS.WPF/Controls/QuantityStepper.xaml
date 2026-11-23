@@ -14,7 +14,6 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
-            <Setter Property="assist:ButtonAssist.CornerRadius" Value="22" />
             <Setter Property="assist:ButtonAssist.HoverBackground" Value="{DynamicResource PosSurfaceHoverBrush}" />
             <Setter Property="assist:ButtonAssist.PressedBackground" Value="{DynamicResource PosBorderBrush}" />
         </Style>

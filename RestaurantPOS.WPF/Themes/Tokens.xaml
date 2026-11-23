@@ -29,15 +29,18 @@
     <sys:Double x:Key="PosTouchTargetLarge">64</sys:Double>
     <sys:Double x:Key="PosTouchTargetSmall">44</sys:Double>
 
-    <!-- Corner radii -->
-    <CornerRadius x:Key="PosRadiusSmall">6</CornerRadius>
-    <CornerRadius x:Key="PosRadius">10</CornerRadius>
-    <CornerRadius x:Key="PosRadiusLarge">16</CornerRadius>
-    <CornerRadius x:Key="PosRadiusPill">999</CornerRadius>
+    <!-- Corner radii: square look. Corners are only eased by a couple of pixels. -->
+    <CornerRadius x:Key="PosRadiusSmall">2</CornerRadius>
+    <CornerRadius x:Key="PosRadius">2</CornerRadius>
+    <CornerRadius x:Key="PosRadiusLarge">4</CornerRadius>
+    <!-- WPF-UI control templates (TextBox, NumberBox, ComboBox, DatePicker) read these keys; keep them on the same scale. -->
+    <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
+    <CornerRadius x:Key="PopupCornerRadius">2</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">4</CornerRadius>
 
-    <!-- Elevation -->
-    <DropShadowEffect x:Key="PosShadowCard" Color="#101828" Opacity="0.07" BlurRadius="14" ShadowDepth="2" Direction="270" />
-    <DropShadowEffect x:Key="PosShadowRaised" Color="#101828" Opacity="0.12" BlurRadius="24" ShadowDepth="4" Direction="270" />
+    <!-- Elevation: tight shadows so surfaces read as flat panels split by 1px borders. -->
+    <DropShadowEffect x:Key="PosShadowCard" Color="#101828" Opacity="0.08" BlurRadius="3" ShadowDepth="1" Direction="270" />
+    <DropShadowEffect x:Key="PosShadowRaised" Color="#101828" Opacity="0.16" BlurRadius="8" ShadowDepth="2" Direction="270" />
     <DropShadowEffect x:Key="PosShadowDialog" Color="#101828" Opacity="0.28" BlurRadius="48" ShadowDepth="10" Direction="270" />
 
     <!-- Text styles bound to the type scale -->

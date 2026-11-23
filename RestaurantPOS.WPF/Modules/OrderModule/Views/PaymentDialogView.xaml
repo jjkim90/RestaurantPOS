@@ -145,7 +145,7 @@
         <StackPanel Margin="0,18,0,0" Visibility="{Binding IsCard, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Border Padding="20" CornerRadius="{StaticResource PosRadius}" BorderThickness="1" BorderBrush="{DynamicResource PosBorderBrush}">
                 <StackPanel Orientation="Horizontal">
-                    <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource PosPrimarySoftBrush}">
+                    <Border Width="52" Height="52" Style="{StaticResource PosIconBadge}" Background="{DynamicResource PosPrimarySoftBrush}">
                         <ui:SymbolIcon Symbol="WalletCreditCard24" FontSize="26" Foreground="{DynamicResource PosPrimaryTextBrush}" />
                     </Border>
                     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">

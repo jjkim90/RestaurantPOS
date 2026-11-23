@@ -10,6 +10,8 @@
                  WindowStartupLocation="CenterOwner"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="None"
+                 WindowCornerPreference="DoNotRound"
+                 UseLayoutRounding="True"
                  FontFamily="{DynamicResource PosFontFamily}"
                  Background="{DynamicResource PosSurfaceBrush}">
     <Grid>

@@ -18,7 +18,7 @@
                 <Border x:Name="Toast"
                         Margin="0,8,0,0"
                         Padding="18,12,22,12"
-                        CornerRadius="12"
+                        CornerRadius="{StaticResource PosRadius}"
                         HorizontalAlignment="Center"
                         Background="{DynamicResource PosTextBrush}"
                         Effect="{StaticResource PosShadowRaised}"
@@ -67,7 +67,7 @@
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Grid>
-                                        <Rectangle x:Name="Fill" RadiusX="8" RadiusY="8" Fill="{DynamicResource PosSurfaceBrush}" Opacity="0.16" />
+                                        <Border x:Name="Fill" CornerRadius="{StaticResource PosRadiusSmall}" Background="{DynamicResource PosSurfaceBrush}" Opacity="0.16" />
                                         <ContentPresenter Margin="14,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Grid>
                                     <ControlTemplate.Triggers>

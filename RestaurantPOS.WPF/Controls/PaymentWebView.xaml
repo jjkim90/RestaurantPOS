@@ -17,7 +17,7 @@
         <!-- Error state -->
         <Border x:Name="ErrorPanel" Visibility="Collapsed" Background="{DynamicResource PosSurfaceBrush}">
             <StackPanel MaxWidth="400" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center" Background="{DynamicResource PosDangerSoftBrush}">
+                <Border Width="64" Height="64" Style="{StaticResource PosIconBadge}" HorizontalAlignment="Center" Background="{DynamicResource PosDangerSoftBrush}">
                     <ui:SymbolIcon Symbol="ErrorCircle24" FontSize="30" Foreground="{DynamicResource PosDangerBrush}" />
                 </Border>
                 <TextBlock Margin="0,16,0,0" HorizontalAlignment="Center" Style="{StaticResource PosTextTitle}" Text="결제창을 열지 못했습니다" />

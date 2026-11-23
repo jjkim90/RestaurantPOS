@@ -15,7 +15,7 @@
                 <ui:SymbolIcon Symbol="Dismiss24" FontSize="20" />
             </Button>
             <StackPanel Orientation="Horizontal">
-                <Border Width="44" Height="44" CornerRadius="22" Background="{DynamicResource PosPrimarySoftBrush}">
+                <Border Width="44" Height="44" Style="{StaticResource PosIconBadge}" Background="{DynamicResource PosPrimarySoftBrush}">
                     <ui:SymbolIcon Symbol="Print24" FontSize="22" Foreground="{DynamicResource PosPrimaryTextBrush}" />
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
@@ -27,7 +27,7 @@
 
         <!-- 80mm 영수증 용지 -->
         <Border Margin="0,18,0,0" Width="304" HorizontalAlignment="Center" Padding="0,6"
-                Background="White" BorderBrush="{DynamicResource PosBorderBrush}" BorderThickness="1" CornerRadius="4">
+                Background="White" BorderBrush="{DynamicResource PosBorderBrush}" BorderThickness="1">
             <FlowDocumentScrollViewer Document="{Binding Document}" MaxHeight="500"
                                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                       IsToolBarVisible="False" Focusable="False" Background="White"

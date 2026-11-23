@@ -65,7 +65,7 @@
                             <TextBlock Text="품절" />
                         </Border>
                         <!-- 담긴 수량: 오른쪽 주문 패널을 보지 않아도 눌린 결과가 타일에 남는다. -->
-                        <Border DockPanel.Dock="Right" MinWidth="36" Height="26" CornerRadius="13" Padding="9,0"
+                        <Border DockPanel.Dock="Right" MinWidth="36" Height="26" CornerRadius="{StaticResource PosRadiusSmall}" Padding="9,0"
                                 Background="{DynamicResource PosPrimaryBrush}"
                                 Visibility="{Binding HasPending, Converter={StaticResource BooleanToVisibilityConverter}}"
                                 AutomationProperties.AutomationId="MenuTileBadge">
@@ -352,7 +352,7 @@
                 Visibility="{Binding HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}}"
                 AutomationProperties.AutomationId="OrderLoadError">
             <StackPanel MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Border Width="72" Height="72" CornerRadius="36" HorizontalAlignment="Center" Background="{DynamicResource PosDangerSoftBrush}">
+                <Border Width="72" Height="72" Style="{StaticResource PosIconBadge}" HorizontalAlignment="Center" Background="{DynamicResource PosDangerSoftBrush}">
                     <ui:SymbolIcon Symbol="ErrorCircle24" FontSize="32" Foreground="{DynamicResource PosDangerBrush}" />
                 </Border>
                 <TextBlock Margin="0,18,0,0" HorizontalAlignment="Center" Style="{StaticResource PosTextTitle}" Text="주문 정보를 불러오지 못했습니다" />

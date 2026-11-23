@@ -147,6 +147,11 @@
         <Setter Property="Effect" Value="{StaticResource PosShadowCard}" />
     </Style>
 
+    <!-- Tinted square behind a status icon (dialogs, empty and error states, app logo). Set size and Background per use. -->
+    <Style x:Key="PosIconBadge" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource PosRadius}" />
+    </Style>
+
     <!-- A button that looks like a card (menu tiles, table cards). Hover outlines it in the primary color. -->
     <Style x:Key="PosCardButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
@@ -200,7 +205,7 @@
 
     <!-- Status chips: soft background with a matching text color. -->
     <Style x:Key="PosChip" TargetType="Border">
-        <Setter Property="CornerRadius" Value="{StaticResource PosRadiusPill}" />
+        <Setter Property="CornerRadius" Value="{StaticResource PosRadiusSmall}" />
         <Setter Property="Padding" Value="10,3" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -226,7 +231,7 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource PosDangerBrush}" />
     </Style>
 
-    <!-- Selectable pill (categories, filters). Selected = primary fill. -->
+    <!-- Selectable chip (categories, filters). Selected = primary fill. -->
     <Style x:Key="PosToggleChip" TargetType="RadioButton">
         <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
@@ -246,7 +251,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="{StaticResource PosRadiusPill}"
+                            CornerRadius="{StaticResource PosRadiusSmall}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -289,7 +294,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="{StaticResource PosRadiusPill}"
+                            CornerRadius="{StaticResource PosRadiusSmall}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>

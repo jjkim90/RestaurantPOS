@@ -6,7 +6,7 @@
              HorizontalAlignment="Center"
              VerticalAlignment="Center">
     <StackPanel MaxWidth="360" HorizontalAlignment="Center">
-        <Border Width="72" Height="72" CornerRadius="36" HorizontalAlignment="Center"
+        <Border Width="72" Height="72" Style="{StaticResource PosIconBadge}" HorizontalAlignment="Center"
                 Background="{DynamicResource PosSurfaceAltBrush}">
             <ui:SymbolIcon Symbol="{Binding Icon, ElementName=Root}" FontSize="32"
                            Foreground="{DynamicResource PosTextSubtleBrush}" />

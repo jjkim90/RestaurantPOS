@@ -16,7 +16,7 @@ namespace RestaurantPOS.WPF.Infrastructure.Controls
             "PressedBackground", typeof(Brush), typeof(ButtonAssist), new FrameworkPropertyMetadata(null));
 
         public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.RegisterAttached(
-            "CornerRadius", typeof(CornerRadius), typeof(ButtonAssist), new FrameworkPropertyMetadata(new CornerRadius(10)));
+            "CornerRadius", typeof(CornerRadius), typeof(ButtonAssist), new FrameworkPropertyMetadata(new CornerRadius(2)));
 
         public static Brush? GetHoverBackground(DependencyObject element) => (Brush?)element.GetValue(HoverBackgroundProperty);
 

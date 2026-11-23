@@ -71,13 +71,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Shadow" CornerRadius="12" Background="{TemplateBinding Background}" Effect="{StaticResource PosShadowCard}" />
-                            <Border x:Name="Bd" CornerRadius="12"
+                            <Border x:Name="Shadow" CornerRadius="{StaticResource PosRadius}" Background="{TemplateBinding Background}" Effect="{StaticResource PosShadowCard}" />
+                            <Border x:Name="Bd" CornerRadius="{StaticResource PosRadius}"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}" />
-                            <Border x:Name="Accent" Width="5" HorizontalAlignment="Left" CornerRadius="12,0,0,12" Background="{TemplateBinding Tag}" />
-                            <Border x:Name="Outline" CornerRadius="12" BorderThickness="2" BorderBrush="{DynamicResource PosPrimaryBrush}" Visibility="Collapsed" />
+                            <!-- 왼쪽 테두리만 두껍게 그려 색 띠를 만든다. 카드와 같은 반경을 쓰므로 모서리가 어긋나지 않는다. -->
+                            <Border x:Name="Accent" CornerRadius="{StaticResource PosRadius}" BorderThickness="5,0,0,0" BorderBrush="{TemplateBinding Tag}" />
+                            <Border x:Name="Outline" CornerRadius="{StaticResource PosRadius}" BorderThickness="2" BorderBrush="{DynamicResource PosPrimaryBrush}" Visibility="Collapsed" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" />
                         </Grid>
                         <ControlTemplate.Triggers>
