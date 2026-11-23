@@ -43,7 +43,7 @@
                     AutomationProperties.Name="{Binding ItemName}">
                 <Button.ContextMenu>
                     <!-- 컨텍스트 메뉴는 화면 트리 밖이라 화면 ViewModel을 Tag로 건네받는다. -->
-                    <ContextMenu>
+                    <ContextMenu Style="{StaticResource PosContextMenu}">
                         <MenuItem Header="{Binding SoldOutMenuText}" MinHeight="48" FontSize="16"
                                   Command="{Binding PlacementTarget.Tag.ToggleSoldOutCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                   CommandParameter="{Binding}" />

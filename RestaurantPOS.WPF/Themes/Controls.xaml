@@ -387,6 +387,96 @@
         </Setter>
     </Style>
 
+    <!--
+        Context menu on the square scale. WPF-UI's ContextMenu/MenuItem templates hard-code their radii (8/4),
+        so ControlCornerRadius does not reach them. Covers flat menus only: no icons, check marks or submenus.
+    -->
+    <Style x:Key="PosMenuItem" TargetType="MenuItem">
+        <Setter Property="FontFamily" Value="{DynamicResource PosFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource PosFontSizeBody}" />
+        <Setter Property="Foreground" Value="{DynamicResource PosTextBrush}" />
+        <Setter Property="MinHeight" Value="{StaticResource PosTouchTargetSmall}" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Bd"
+                            MinHeight="{TemplateBinding MinHeight}"
+                            Background="Transparent"
+                            CornerRadius="{StaticResource PosRadiusSmall}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" ContentSource="Header" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PosSurfaceAltBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PosContextMenu" TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource PosSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PosBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinWidth" Value="160" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource PosMenuItem}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <!-- The outer margin leaves room for the shadow inside the transparent popup. -->
+                    <Border Margin="0,0,8,8"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource PosRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            Effect="{StaticResource PosShadowRaised}">
+                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+        Date picker calendar. WPF-UI's Calendar template hard-codes an 8px frame; keep its day/month styles
+        and swap only the frame. Every DatePicker picks this up through the implicit style below.
+    -->
+    <Style x:Key="PosCalendar" TargetType="Calendar" BasedOn="{StaticResource {x:Type Calendar}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Calendar">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource PosRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <StackPanel x:Name="PART_Root" HorizontalAlignment="Center">
+                            <CalendarItem x:Name="PART_CalendarItem"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          Style="{TemplateBinding CalendarItemStyle}" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}">
+        <Setter Property="CalendarStyle" Value="{StaticResource PosCalendar}" />
+    </Style>
+
     <!-- Section label above groups of content -->
     <Style x:Key="PosSectionLabel" TargetType="TextBlock" BasedOn="{StaticResource PosTextCaption}">
         <Setter Property="FontWeight" Value="SemiBold" />
