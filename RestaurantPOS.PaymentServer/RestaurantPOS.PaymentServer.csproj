@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    토스페이먼츠 테스트 결제의 로컬 승인 서버. POS가 토스 모드에서 함께 띄우며 localhost에서만 열린다.
+    시크릿 키는 이 프로세스의 User Secrets에만 있고, 릴리스 zip에는 들어가지 않는다.
+  -->
+  <PropertyGroup>
+    <UserSecretsId>restaurantpos-payment-server-5117ac05</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RestaurantPOS.Tests" />
+  </ItemGroup>
+
+</Project>

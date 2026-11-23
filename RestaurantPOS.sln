@@ -18,6 +18,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "솔루션 항목", "솔루�
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantPOS.Tests", "RestaurantPOS.Tests\RestaurantPOS.Tests.csproj", "{E1E187D9-D93C-45A9-9A69-C302FA54AA08}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantPOS.PaymentServer", "RestaurantPOS.PaymentServer\RestaurantPOS.PaymentServer.csproj", "{96FCAD7F-DCE4-421D-A4A1-08820FBE10E1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -44,6 +46,10 @@ Global
 		{E1E187D9-D93C-45A9-9A69-C302FA54AA08}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E1E187D9-D93C-45A9-9A69-C302FA54AA08}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E1E187D9-D93C-45A9-9A69-C302FA54AA08}.Release|Any CPU.Build.0 = Release|Any CPU
+		{96FCAD7F-DCE4-421D-A4A1-08820FBE10E1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{96FCAD7F-DCE4-421D-A4A1-08820FBE10E1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{96FCAD7F-DCE4-421D-A4A1-08820FBE10E1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{96FCAD7F-DCE4-421D-A4A1-08820FBE10E1}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

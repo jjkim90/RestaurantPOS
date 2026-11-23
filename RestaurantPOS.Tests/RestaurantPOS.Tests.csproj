@@ -20,6 +20,12 @@
     <ProjectReference Include="..\RestaurantPOS.Data\RestaurantPOS.Data.csproj" />
     <ProjectReference Include="..\RestaurantPOS.Services\RestaurantPOS.Services.csproj" />
     <ProjectReference Include="..\RestaurantPOS.WPF\RestaurantPOS.WPF.csproj" />
+    <ProjectReference Include="..\RestaurantPOS.PaymentServer\RestaurantPOS.PaymentServer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 승인 서버(ASP.NET Core)를 테스트 프로세스 안에서 띄운다. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
