@@ -45,7 +45,7 @@ namespace RestaurantPOS.WPF.Modules.SettingsModule.ViewModels
             _demoDataService = demoDataService;
             _regionManager = regionManager;
             DatabaseDescription = $"{(database.IsSqlite ? "SQLite" : "SQL Server")} · {ShortenLocalAppData(database.Location)}";
-            PaymentDescription = cardPayment.IsDemo ? "데모 결제 (실제 승인 없음)" : cardPayment.ProviderName;
+            PaymentDescription = cardPayment.IsDemo ? "데모 결제 (실제 승인 없음)" : cardPayment.TestNotice ?? cardPayment.ProviderName;
             _storeName = printService.StoreName;
             _storePhone = printService.StorePhone;
             SaveStoreInfoCommand = new DelegateCommand(SaveStoreInfo, CanSaveStoreInfo);

@@ -105,6 +105,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.ViewModels
         public string CardProviderName => _cardPayment.ProviderName;
         public string CardDescription => _cardPayment.Description;
         public bool CardIsDemo => _cardPayment.IsDemo;
+        public string? CardTestNotice => _cardPayment.TestNotice;
+        public bool HasCardTestNotice => !string.IsNullOrEmpty(_cardPayment.TestNotice);
 
         public bool IsProcessing
         {

@@ -155,6 +155,10 @@
                                     Visibility="{Binding CardIsDemo, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="실제 승인 없음" />
                             </Border>
+                            <Border Margin="8,0,0,0" Style="{StaticResource PosChipPrimary}"
+                                    Visibility="{Binding HasCardTestNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding CardTestNotice}" />
+                            </Border>
                         </StackPanel>
                         <TextBlock Margin="0,4,0,0" Style="{StaticResource PosTextMuted}" TextWrapping="Wrap" TextTrimming="None" MaxWidth="640"
                                    Text="{Binding CardDescription}" />

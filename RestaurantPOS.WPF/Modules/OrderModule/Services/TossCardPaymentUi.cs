@@ -33,15 +33,27 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
         public string Description => "결제창이 열리면 카드 정보를 입력해 결제를 마칩니다. 승인되면 이 창이 자동으로 닫힙니다.";
 
-        public string ProcessingMessage => "토스페이먼츠 결제창에서 결제를 진행하세요.";
+        public string ProcessingMessage => "토스 결제창을 여는 중입니다. 창이 열리면 결제를 진행하세요.";
 
         public bool IsDemo => false;
+
+        public string? TestNotice => "토스 테스트 결제 · 실제 출금 없음";
+
+        public const string ServerUnreachable = "로컬 승인 서버에 연결할 수 없습니다.";
 
         public async Task<CardPaymentResult> RequestAsync(OrderDTO order, decimal amount)
         {
             if (!IsAvailable)
             {
                 return CardPaymentResult.Failed(UnavailableReason);
+            }
+
+            // 승인 서버가 아직 뜨는 중이면 준비될 때까지(PaymentServerOptions.ReadyTimeout) 기다리고, 꺼져 있으면 다시 띄운다.
+            // 연결할 수 없으면 이유만 알리고 데모 결제로 대체하지 않는다(다시 시도하거나 현금 결제).
+            var serverProblem = await CheckServerAsync();
+            if (serverProblem != null)
+            {
+                return CardPaymentResult.Failed(serverProblem);
             }
 
             var session = new CardApprovalSession();
@@ -102,6 +114,26 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
             }
 
             return await session.Result;
+        }
+
+        private async Task<string?> CheckServerAsync()
+        {
+            PaymentServerStatus status;
+            try
+            {
+                status = await _server.EnsureReadyAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "승인 서버 확인 실패");
+                status = PaymentServerStatus.Failed(ex.Message);
+            }
+
+            if (status.IsReady)
+                return null;
+
+            Log.Warning("카드 결제 중단: 승인 서버 사용 불가 {Reason}", status.FailureReason);
+            return $"{ServerUnreachable} {status.FailureReason}\n카드 결제 진행을 눌러 다시 시도하거나 현금으로 결제하세요.";
         }
     }
 }

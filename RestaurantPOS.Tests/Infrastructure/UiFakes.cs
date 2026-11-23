@@ -119,6 +119,8 @@ namespace RestaurantPOS.Tests.Infrastructure
 
         public bool IsDemo => true;
 
+        public string? TestNotice { get; set; }
+
         public Task<CardPaymentResult> RequestAsync(OrderDTO order, decimal amount)
         {
             Requests++;

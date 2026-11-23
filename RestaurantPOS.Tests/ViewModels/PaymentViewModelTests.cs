@@ -114,5 +114,39 @@ namespace RestaurantPOS.Tests.ViewModels
             Assert.False(viewModel.IsProcessing);
             Assert.Equal(1, _card.Requests);
         }
+
+        [Fact]
+        public void 승인_서버에_연결하지_못하면_이유를_보여_주고_다시_시도나_현금_결제만_남긴다()
+        {
+            const string reason = "로컬 승인 서버에 연결할 수 없습니다. 승인 서버가 종료됐습니다(종료 코드 1).";
+            _card.Result = CardPaymentResult.Failed(reason);
+            var viewModel = Create(18000m);
+            viewModel.SelectCardCommand.Execute();
+
+            viewModel.StartCardCommand.Execute();
+
+            Assert.Empty(_closedWith);
+            Assert.Equal(reason, viewModel.ErrorMessage);
+            Assert.True(viewModel.StartCardCommand.CanExecute());
+            viewModel.StartCardCommand.Execute();
+            Assert.Equal(2, _card.Requests);
+
+            viewModel.SelectCashCommand.Execute();
+            viewModel.CompleteCashCommand.Execute();
+            Assert.Equal("Cash", Assert.IsType<PaymentOutcome>(Assert.Single(_closedWith)).Method);
+        }
+
+        [Fact]
+        public void 테스트_결제_표시는_결제_수단이_알려_줄_때만_보인다()
+        {
+            var demo = Create(18000m);
+            Assert.True(demo.CardIsDemo);
+            Assert.False(demo.HasCardTestNotice);
+
+            _card.TestNotice = "토스 테스트 결제 · 실제 출금 없음";
+            var test = Create(18000m);
+            Assert.True(test.HasCardTestNotice);
+            Assert.Equal("토스 테스트 결제 · 실제 출금 없음", test.CardTestNotice);
+        }
     }
 }

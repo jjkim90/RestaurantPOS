@@ -25,6 +25,8 @@ namespace RestaurantPOS.WPF.Modules.OrderModule.Services
 
         public bool IsDemo => true;
 
+        public string? TestNotice => null;
+
         public string UnavailableReason => string.Empty;
 
         public string ProviderName => "데모 결제";

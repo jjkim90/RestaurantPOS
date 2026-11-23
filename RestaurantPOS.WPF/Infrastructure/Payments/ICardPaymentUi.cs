@@ -26,6 +26,12 @@ namespace RestaurantPOS.WPF.Infrastructure.Payments
         /// <summary>실제 승인 없이 시연하는 데모 결제인지 여부. 화면에 "데모 결제" 표시를 붙인다.</summary>
         bool IsDemo { get; }
 
+        /// <summary>
+        /// 결제창은 실제와 같지만 돈이 나가지 않는 테스트 결제임을 알리는 문구(예: "토스 테스트 결제 · 실제 출금 없음").
+        /// 데모 결제(<see cref="IsDemo"/>)와 따로 표시한다. 해당하지 않으면 null.
+        /// </summary>
+        string? TestNotice { get; }
+
         Task<CardPaymentResult> RequestAsync(OrderDTO order, decimal amount);
     }
 
