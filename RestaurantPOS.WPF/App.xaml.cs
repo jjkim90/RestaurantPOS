@@ -39,6 +39,9 @@ namespace RestaurantPOS.WPF
     /// </summary>
     public partial class App : PrismApplication
     {
+        // 토스 모드에서 함께 띄우는 로컬 승인 서버. 종료할 때 정리한다(비정상 종료는 Job Object가 정리).
+        private PaymentServerProcess? _paymentServer;
+
         protected override Window CreateShell()
         {
             try
@@ -184,8 +187,10 @@ namespace RestaurantPOS.WPF
             }
             else
             {
+                _paymentServer = new PaymentServerProcess(PaymentServerOptions.From(configuration, AppContext.BaseDirectory), Log.Logger);
+                containerRegistry.RegisterInstance(_paymentServer);
                 containerRegistry.Register<ICardPaymentUi, TossCardPaymentUi>();
-                Log.Information("결제: 토스페이먼츠");
+                Log.Information("결제: 토스페이먼츠 (로컬 승인 서버 {Url})", _paymentServer.BaseAddress);
             }
         }
 
@@ -216,6 +221,8 @@ namespace RestaurantPOS.WPF
         {
             base.OnInitialized();
 
+            // 화면 시작을 막지 않고 승인 서버를 띄운다. 결과는 카드 결제를 시작할 때 확인한다.
+            _paymentServer?.Start();
 
             try
             {
@@ -346,6 +353,7 @@ namespace RestaurantPOS.WPF
 
         protected override void OnExit(ExitEventArgs e)
         {
+            _paymentServer?.Dispose();
             Log.CloseAndFlush();
             base.OnExit(e);
         }

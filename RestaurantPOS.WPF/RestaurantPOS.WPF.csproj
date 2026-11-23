@@ -35,6 +35,14 @@
     <ProjectReference Include="..\RestaurantPOS.Services\RestaurantPOS.Services.csproj" />
   </ItemGroup>
 
+  <!--
+    토스 모드에서 함께 띄우는 로컬 승인 서버. `dotnet run`에서도 빌드되도록 빌드 순서만 잇고 출력은 복사하지 않는다.
+    RID를 정한 게시(릴리스 zip)에서는 참조를 빼서 서버가 실리지 않는다.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <ProjectReference Include="..\RestaurantPOS.PaymentServer\RestaurantPOS.PaymentServer.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
