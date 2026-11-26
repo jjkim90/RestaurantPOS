@@ -49,7 +49,8 @@ namespace RestaurantPOS.Services.Mappings
         public static CategoryDto ToDto(this Category source)
         {
             var dto = MapCategory(source);
-            dto.MenuItemCount = source.MenuItems?.Count ?? 0;
+            // 같은 DbContext가 이미 추적 중인 메뉴는 필터한 Include에도 다시 붙으므로, 삭제한 메뉴는 여기서 뺀다.
+            dto.MenuItemCount = source.MenuItems?.Count(m => !m.IsDeleted) ?? 0;
             return dto;
         }
 
