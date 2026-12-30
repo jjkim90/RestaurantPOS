@@ -31,11 +31,14 @@ dotnet run --project RestaurantPOS.WPF
 
 ## 아키텍처
 
-WPF 화면은 ViewModel을 통해 서비스에 작업을 요청합니다. 서비스는 주문과 결제 규칙을 적용하고, 데이터 계층은 관련 변경을 한 트랜잭션에 저장합니다.
+주문 화면의 **주방 전송**을 예로 들어 MVVM의 명령 전달과 화면 갱신 과정을 보여 줍니다.
 
-![WPF에서 서비스와 EF Core를 거쳐 SQLite 또는 SQL Server에 저장하는 흐름과, 토스 모드에서만 로컬 승인 서버를 거치는 카드 결제 흐름](docs/images/architecture.png)
+![WPF MVVM 구조. View에서 ViewModel을 거쳐 Model로 명령을 전달하고, 처리 결과는 ViewModel의 데이터 바인딩을 통해 화면에 반영됩니다. 아래에는 EF Core 저장 경로와 카드 결제 경로가 있습니다.](docs/images/architecture.png)
 
-기본 데모는 앱 안에서 카드 승인을 모의합니다. 토스 테스트 모드에서는 WPF 앱이 별도 프로세스로 로컬 승인 서버를 시작합니다. WebView2가 결제 페이지를 표시하고, 승인 서버가 시크릿 키를 사용해 토스 API에 승인·조회·취소를 요청합니다.
+- **명령 전달 →** [주문 화면](RestaurantPOS.WPF/Modules/OrderModule/Views/OrderManagementView.xaml)의 버튼은 `ConfirmOrderCommand`에 바인딩됩니다. [ViewModel](RestaurantPOS.WPF/Modules/OrderModule/ViewModels/OrderManagementViewModel.cs)은 새로 담은 메뉴만 모아 `IOrderService.SendToKitchenAsync`를 호출합니다.
+- **화면 갱신 ←** [주문 서비스](RestaurantPOS.Services/Services/OrderService.cs)가 `KitchenSendResult`를 반환하면 ViewModel이 새 메뉴 목록을 비우고 저장된 주문을 반영합니다. WPF 데이터 바인딩이 화면의 주문 목록과 합계를 갱신합니다.
+
+카드 결제는 `PaymentViewModel`에서 `ICardPaymentUi`를 통해 요청합니다. 기본 데모는 앱 안에서 승인을 모의합니다. 토스 테스트 모드에서는 WebView2가 결제창을 표시하고 별도의 로컬 서버가 토스 API에 승인·조회·취소를 요청합니다.
 
 | 프로젝트 | 역할 |
 |---|---|

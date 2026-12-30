@@ -31,11 +31,14 @@ When `RestaurantPOS-win-x64.zip` is available on the [Releases page](https://git
 
 ## Architecture
 
-WPF views use view models to call application services. The services enforce order and payment rules, and the data layer saves related changes in one transaction.
+The **Send to kitchen** action illustrates how a command travels through the MVVM layers and how the order screen updates in response.
 
-![WPF calls application services and EF Core to store data in SQLite or SQL Server. Optional sandbox card payments go through a local server to Toss Payments.](docs/images/architecture.png)
+![WPF MVVM architecture. Commands travel from the view through the view model to the model. Results flow back through the view model and data binding. The lower rows show EF Core persistence and card payments.](docs/images/architecture.png)
 
-The demo simulates card approval inside the app. In sandbox mode, the WPF app starts a separate local payment server. WebView2 displays the checkout page, and the server uses the secret key to confirm, look up and cancel payments through the Toss Payments API.
+- **Command →** The button in the [order view](RestaurantPOS.WPF/Modules/OrderModule/Views/OrderManagementView.xaml) binds to `ConfirmOrderCommand`. The [view model](RestaurantPOS.WPF/Modules/OrderModule/ViewModels/OrderManagementViewModel.cs) passes only newly added items to `IOrderService.SendToKitchenAsync`.
+- **UI update ←** When the [order service](RestaurantPOS.Services/Services/OrderService.cs) returns a `KitchenSendResult`, the view model clears the new items and applies the saved order. WPF data binding refreshes the item list and total.
+
+`PaymentViewModel` requests card payments through `ICardPaymentUi`. The demo simulates approval inside the app. In sandbox mode, WebView2 displays the checkout page and a separate local server calls the Toss Payments API to confirm, look up and cancel payments.
 
 | Project | Responsibility |
 |---|---|
