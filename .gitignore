@@ -40,9 +40,10 @@ _ReSharper*/
 # Visual Studio Code
 .vscode/
 
-# Markdown files (except README.md)
+# Markdown files (except the project READMEs)
 *.md
 !README.md
+!/README.en.md
 
 # Configuration files with sensitive data
 appsettings.json
